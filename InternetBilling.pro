@@ -1,0 +1,19 @@
+QT += core gui widgets sql
+CONFIG += c++17
+TEMPLATE = app
+TARGET = InternetBilling
+msvc:QMAKE_CXXFLAGS += /utf-8
+
+INCLUDEPATH += src
+SOURCES += src/main.cpp \
+           src/mainwindow.cpp \
+           src/storage.cpp
+HEADERS += src/mainwindow.h \
+           src/storage.h
+FORMS += src/mainwindow.ui
+
+DISTFILES += docs/iteration-1.md \
+             docs/use-cases.puml \
+             tests/storage_test.cpp \
+             tests/window_test.cpp \
+             CMakeLists.txt
