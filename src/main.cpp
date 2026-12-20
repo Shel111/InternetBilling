@@ -1,23 +1,30 @@
+#include "mainwindow.h"
 #include <QApplication>
-#include <QMainWindow>
-#include <QTabWidget>
-#include <QTableWidget>
+#include <QDir>
+#include <QMessageBox>
+#include <QSqlError>
+#include <QStandardPaths>
+#include <stdexcept>
 
 int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
-    QMainWindow window;
-    window.setWindowTitle("Биллинг интернет-провайдера");
-    auto *tabs = new QTabWidget(&window);
-    auto addTable = [tabs](const QString &title, const QStringList &columns) {
-        auto *table = new QTableWidget(0, columns.size(), tabs);
-        table->setHorizontalHeaderLabels(columns);
-        tabs->addTab(table, title);
-    };
-    addTable("Абоненты", {"Лицевой счёт", "ФИО", "Тариф", "Баланс, ₽"});
-    addTable("Тарифы", {"Название", "Мбит/с", "Цена, ₽/мес."});
-    window.setCentralWidget(tabs);
-    window.resize(900, 560);
-    window.show();
-    return app.exec();
+    app.setApplicationName("InternetBilling");
+    try {
+        const QDir dir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));
+        if (!dir.mkpath("."))
+            throw std::runtime_error("Не удалось создать каталог данных.");
+        auto db = QSqlDatabase::addDatabase("QSQLITE");
+        db.setDatabaseName(dir.filePath("billing.sqlite"));
+        if (!db.open())
+            throw std::runtime_error(db.lastError().text().toStdString());
+        Storage storage(db);
+        storage.initialize();
+        MainWindow window(storage);
+        window.show();
+        return app.exec();
+    } catch (const std::exception &e) {
+        QMessageBox::critical(nullptr, "Ошибка запуска", QString::fromUtf8(e.what()));
+        return 1;
+    }
 }
