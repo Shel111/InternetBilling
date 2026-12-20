@@ -1,0 +1,16 @@
+@startuml
+left to right direction
+actor "Оператор" as operator
+rectangle "Интернет-биллинг" {
+  usecase "Создать тариф" as createPlan
+  usecase "Зарегистрировать абонента" as register
+  usecase "Выбрать тариф" as selectPlan
+  usecase "Просмотреть тарифы" as plans
+  usecase "Просмотреть абонентов" as people
+}
+operator --> createPlan
+operator --> register
+operator --> plans
+operator --> people
+register ..> selectPlan : <<include>>
+@enduml
