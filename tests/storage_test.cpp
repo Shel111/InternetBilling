@@ -1,5 +1,6 @@
 #include "storage.h"
 #include <QtTest>
+#include <QSqlQuery>
 #include <stdexcept>
 
 class StorageTest : public QObject
@@ -31,7 +32,7 @@ private slots:
         db.close();
         QVERIFY(db.open());
         store.initialize();
-        QCOMPARE(store.tariffs().at(0).monthlyKopecks, 39999LL);
+        QCOMPARE(store.tariffs().at(0).rateKopecks, 39999LL);
         const auto people = store.subscribers();
         QCOMPARE(people.size(), 1);
         QCOMPARE(people.first().account, "001");
@@ -58,6 +59,96 @@ private slots:
         store.addSubscriber({"01","Иван",id});
         QVERIFY_THROWS_EXCEPTION(std::runtime_error, store.addSubscriber({"01","Пётр",id}));
         QCOMPARE(store.subscribers().size(), 1);
+    }
+    void migration()
+    {
+        auto old = QSqlDatabase::addDatabase("QSQLITE", "legacy");
+        old.setDatabaseName(":memory:");
+        QVERIFY(old.open());
+        QSqlQuery q(old);
+        QVERIFY(q.exec("CREATE TABLE tariffs(id INTEGER PRIMARY KEY,name TEXT UNIQUE,speed INTEGER,fee INTEGER)"));
+        QVERIFY(q.exec("CREATE TABLE subscribers(account TEXT PRIMARY KEY,full_name TEXT,tariff_id INTEGER,balance INTEGER)"));
+        QVERIFY(q.exec("INSERT INTO tariffs VALUES(1,'Дом',100,55555)"));
+        QVERIFY(q.exec("INSERT INTO subscribers VALUES('001','Анна',1,2300)"));
+        Storage store(old);
+        store.initialize();
+        store.initialize();
+        QCOMPARE(store.tariffs().first().kind, Kind::Monthly);
+        QCOMPARE(store.subscribers().first().balanceKopecks, 2300LL);
+        QVERIFY(!store.subscribers().first().registered.isValid());
+    }
+
+    void rates()
+    {
+        QCOMPARE(BillingService::calculate({1,"A",1,50000}, 0), 50000LL);
+        QCOMPARE(BillingService::calculate({1,"B",1,500,Kind::Hour}, 150), 750LL);
+        QCOMPARE(BillingService::calculate({1,"C",1,1000,Kind::Traffic}, 3500), 35000LL);
+        QCOMPARE(BillingService::calculate({1,"D",1,1,Kind::Hour}, 50), 1LL);
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument,
+            BillingService::calculate({1,"D",1,1,Kind::Hour}, -1));
+    }
+
+    void ledger()
+    {
+        Storage store(db);
+        store.addTariff({0,"A",10,50000});
+        store.addTariff({0,"B",20,1000,Kind::Traffic});
+        auto plans = store.tariffs();
+        store.addSubscriber({"01","Анна",plans[0].id});
+        PaymentService pay(store);
+        BillingService bill(store);
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, pay.pay("01",-100,"Карта"));
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, pay.pay("01",0,"Карта"));
+        pay.pay("01",20000,"Карта");
+        pay.pay("01",10000,"Карта");
+        bill.charge({"01",{2026,1,1},100}, plans[0]);
+        auto s = store.subscribers().first();
+        QCOMPARE(s.balanceKopecks, -20000LL);
+        s.tariffId = plans[1].id;
+        s.address = "Дом 1";
+        store.updateSubscriber(s);
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, bill.charge({"01",{2026,1,31},200}, plans[1]));
+        bill.charge({"01",{2026,2,1},250}, plans[1]);
+        QCOMPARE(store.history().size(), 4);
+        QCOMPARE(store.history().first().balanceAfter, -22500LL);
+        QCOMPARE(store.subscribers().first().address, "Дом 1");
+        plans[1].archived = true;
+        store.updateTariff(plans[1]);
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, store.addSubscriber({"02","Пётр",plans[1].id}));
+        store.updateSubscriber(s);
+        QCOMPARE(store.subscribers().first().balanceKopecks, -22500LL);
+    }
+
+    void batch()
+    {
+        Storage store(db);
+        store.addTariff({0,"A",10,125});
+        store.addTariff({0,"B",10,500,Kind::Hour});
+        auto plans = store.tariffs();
+        store.addSubscriber({"1","А",plans[0].id});
+        store.addSubscriber({"2","Б",plans[0].id});
+        store.addSubscriber({"3","В",plans[1].id});
+        BillingService bill(store);
+        QCOMPARE(bill.chargeMonthly({2026,1,1}), 2);
+        QCOMPARE(bill.chargeMonthly({2026,1,10}), 0);
+        QCOMPARE(store.subscribers().last().balanceKopecks, 0LL);
+        bill.charge({"3",{2026,1,1},125}, plans[1]);
+        QCOMPARE(store.subscribers().last().balanceKopecks, -625LL);
+    }
+
+    void rollback()
+    {
+        Storage store(db);
+        store.addTariff({0,"A",10,100});
+        const auto plan = store.tariffs().first();
+        store.addSubscriber({"01","Анна",plan.id});
+        QSqlQuery q(db);
+        QVERIFY(q.exec("CREATE TRIGGER fail BEFORE INSERT ON usage_records "
+                       "BEGIN SELECT RAISE(ABORT,'test'); END"));
+        BillingService bill(store);
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, bill.charge({"01",{2026,1,1},100}, plan));
+        QVERIFY(store.history().isEmpty());
+        QCOMPARE(store.subscribers().first().balanceKopecks, 0LL);
     }
 };
 QTEST_GUILESS_MAIN(StorageTest)
