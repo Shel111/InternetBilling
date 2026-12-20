@@ -1,3 +1,4 @@
+#include <QHash>
 #include <QDateTime>
 #include "storage.h"
 #include <QSqlError>
@@ -177,4 +178,62 @@ void PaymentService::pay(const QString &account, qint64 amount, const QString &m
     if (amount <= 0 || amount > 99999999 || method.trimmed().isEmpty())
         throw std::invalid_argument("Укажите положительную сумму и способ оплаты.");
     store.atomic([&] { store.post(account, amount, method.trimmed()); });
+}
+
+qint64 BillingService::calculate(const Tariff &plan, int hundredths)
+{
+    if (plan.monthlyKopecks < 0 || plan.monthlyKopecks > 99999999)
+        throw std::invalid_argument("Недопустимая ставка.");
+    if (plan.kind == Kind::Monthly)
+        return plan.monthlyKopecks;
+    if (hundredths < 0 || hundredths > 99999999)
+        throw std::invalid_argument("Недопустимый объём услуг.");
+    return (plan.monthlyKopecks * hundredths + 50) / 100;
+}
+
+bool BillingService::apply(const UsageRecord &r, const Tariff &plan, bool skipBilled)
+{
+    if (!r.month.isValid())
+        throw std::invalid_argument("Выберите расчётный месяц.");
+    const auto period = r.month.toString("yyyy-MM");
+    auto db = store.db;
+    if (run(db, "SELECT 1 FROM operations WHERE account=? AND period=?", {r.account, period}).next()) {
+        if (skipBilled)
+            return false;
+        throw std::runtime_error("За этот месяц уже выполнено начисление.");
+    }
+    if (!run(db, "SELECT 1 FROM subscribers s JOIN tariffs t ON t.id=s.tariff_id "
+                 "WHERE account=? AND t.id=? AND t.kind=? AND t.fee=? AND t.name=?",
+             {r.account, plan.id, int(plan.kind), plan.monthlyKopecks, plan.name}).next())
+        throw std::runtime_error("Данные тарифа изменились. Обновите список.");
+    const int units = plan.kind == Kind::Monthly ? 100 : r.hundredths;
+    const auto total = calculate(plan, units);
+    const QString unit = plan.kind == Kind::Monthly ? "мес." : plan.kind == Kind::Hour ? "ч" : "ГБ";
+    const auto detail = QString("%1 · %2 %3 × %4 ₽").arg(plan.name)
+        .arg(units / 100.0, 0, 'f', 2).arg(unit).arg(plan.monthlyKopecks / 100.0, 0, 'f', 2);
+    const auto id = store.post(r.account, -total, detail, period);
+    run(db, "INSERT INTO usage_records(operation_id,tariff_id,kind,rate,hundredths) VALUES(?,?,?,?,?)",
+        {id, plan.id, int(plan.kind), plan.monthlyKopecks, units});
+    return true;
+}
+
+void BillingService::charge(const UsageRecord &record, const Tariff &expected)
+{
+    store.atomic([&] { apply(record, expected, false); });
+}
+
+int BillingService::chargeMonthly(QDate month)
+{
+    int count = 0;
+    store.atomic([&] {
+        QHash<int, Tariff> plans;
+        for (const auto &plan : store.tariffs())
+            plans.insert(plan.id, plan);
+        for (const auto &person : store.subscribers()) {
+            const auto plan = plans.value(person.tariffId);
+            if (plan.kind == Kind::Monthly && apply({person.account, month, 100}, plan, true))
+                ++count;
+        }
+    });
+    return count;
 }

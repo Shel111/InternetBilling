@@ -42,6 +42,7 @@ public:
     QList<Subscriber> subscribers() const;
 private:
     friend class PaymentService;
+    friend class BillingService;
     qint64 post(const QString &account, qint64 amount, const QString &detail,
                 const QString &period = {});
     void atomic(const std::function<void()> &work);
@@ -54,4 +55,21 @@ public:
     void pay(const QString &account, qint64 amount, const QString &method);
 private:
     Storage &store;
+};
+
+struct UsageRecord {
+    QString account;
+    QDate month;
+    int hundredths;
+};
+
+class BillingService {
+public:
+    explicit BillingService(Storage &storage) : store(storage) {}
+    static qint64 calculate(const Tariff &plan, int hundredths);
+    void charge(const UsageRecord &record, const Tariff &expected);
+    int chargeMonthly(QDate month);
+private:
+    Storage &store;
+    bool apply(const UsageRecord &record, const Tariff &expected, bool skipBilled);
 };
