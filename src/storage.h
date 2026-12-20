@@ -25,6 +25,11 @@ struct Subscriber {
     QDate registered = QDate::currentDate();
 };
 
+struct Operation {
+    QString account, created, period, detail;
+    qint64 amount, balanceAfter;
+};
+
 class Storage {
 public:
     explicit Storage(QSqlDatabase connection) : db(connection) {}
@@ -36,6 +41,17 @@ public:
     QList<Tariff> tariffs() const;
     QList<Subscriber> subscribers() const;
 private:
+    friend class PaymentService;
+    qint64 post(const QString &account, qint64 amount, const QString &detail,
+                const QString &period = {});
     void atomic(const std::function<void()> &work);
     QSqlDatabase db;
+};
+
+class PaymentService {
+public:
+    explicit PaymentService(Storage &storage) : store(storage) {}
+    void pay(const QString &account, qint64 amount, const QString &method);
+private:
+    Storage &store;
 };

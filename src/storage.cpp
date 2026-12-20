@@ -1,3 +1,4 @@
+#include <QDateTime>
 #include "storage.h"
 #include <QSqlError>
 #include <QSqlQuery>
@@ -150,4 +151,30 @@ QList<Subscriber> Storage::subscribers() const
                                  q.value(3).toLongLong(), q.value(4).toString(), q.value(5).toString(),
                                  q.value(6).toDate()});
     return result;
+}
+
+qint64 Storage::post(const QString &account, qint64 amount, const QString &detail,
+                     const QString &period)
+{
+    auto q = run(db, "SELECT balance FROM subscribers WHERE account=?", {account});
+    if (!q.next())
+        throw std::invalid_argument("Неизвестный лицевой счёт.");
+    const qint64 before = q.value(0).toLongLong();
+    q.finish();
+    constexpr qint64 limit = 900000000000000LL;
+    if (before > limit - amount || before < -limit - amount)
+        throw std::overflow_error("Превышен допустимый баланс.");
+    run(db, "UPDATE subscribers SET balance=? WHERE account=?", {before + amount, account});
+    return run(db, "INSERT INTO operations(account,created,period,amount,balance_after,detail) "
+                   "VALUES(?,?,?,?,?,?)",
+               {account, QDateTime::currentDateTime().toString(Qt::ISODate),
+                period.isEmpty() ? QVariant() : QVariant(period), amount, before + amount, detail})
+        .lastInsertId().toLongLong();
+}
+
+void PaymentService::pay(const QString &account, qint64 amount, const QString &method)
+{
+    if (amount <= 0 || amount > 99999999 || method.trimmed().isEmpty())
+        throw std::invalid_argument("Укажите положительную сумму и способ оплаты.");
+    store.atomic([&] { store.post(account, amount, method.trimmed()); });
 }
