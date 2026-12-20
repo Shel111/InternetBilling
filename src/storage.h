@@ -11,7 +11,7 @@ struct Tariff {
     int id;
     QString name;
     int speedMbps;
-    qint64 monthlyKopecks; // цена единицы в копейках, для абонентского тарифа — месяца
+    qint64 rateKopecks; // цена единицы в копейках, для абонентского тарифа — месяца
     Kind kind = Kind::Monthly;
     bool archived = false;
 };
@@ -38,6 +38,7 @@ public:
     void addSubscriber(const Subscriber &subscriber);
     void updateTariff(const Tariff &t);
     void updateSubscriber(const Subscriber &s);
+    QList<Operation> history() const;
     QList<Tariff> tariffs() const;
     QList<Subscriber> subscribers() const;
 private:

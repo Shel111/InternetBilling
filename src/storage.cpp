@@ -84,8 +84,8 @@ void Storage::atomic(const std::function<void()> &work)
 namespace {
 void validate(const Tariff &t)
 {
-    if (t.name.trimmed().isEmpty() || t.speedMbps <= 0 || t.monthlyKopecks < 0 ||
-        t.monthlyKopecks > 99999999)
+    if (t.name.trimmed().isEmpty() || t.speedMbps <= 0 || t.rateKopecks < 0 ||
+        t.rateKopecks > 99999999)
         throw std::invalid_argument("Проверьте название, скорость и цену тарифа.");
 }
 
@@ -107,14 +107,14 @@ void Storage::addTariff(const Tariff &t)
 {
     validate(t);
     run(db, "INSERT INTO tariffs(name,speed,fee,kind) VALUES(?,?,?,?)",
-        {t.name.trimmed(), t.speedMbps, t.monthlyKopecks, int(t.kind)});
+        {t.name.trimmed(), t.speedMbps, t.rateKopecks, int(t.kind)});
 }
 
 void Storage::updateTariff(const Tariff &t)
 {
     validate(t);
     run(db, "UPDATE tariffs SET name=?,speed=?,fee=?,kind=?,archived=? WHERE id=?",
-        {t.name.trimmed(), t.speedMbps, t.monthlyKopecks, int(t.kind), t.archived, t.id});
+        {t.name.trimmed(), t.speedMbps, t.rateKopecks, int(t.kind), t.archived, t.id});
 }
 
 void Storage::addSubscriber(const Subscriber &s)
@@ -182,13 +182,13 @@ void PaymentService::pay(const QString &account, qint64 amount, const QString &m
 
 qint64 BillingService::calculate(const Tariff &plan, int hundredths)
 {
-    if (plan.monthlyKopecks < 0 || plan.monthlyKopecks > 99999999)
+    if (plan.rateKopecks < 0 || plan.rateKopecks > 99999999)
         throw std::invalid_argument("Недопустимая ставка.");
     if (plan.kind == Kind::Monthly)
-        return plan.monthlyKopecks;
+        return plan.rateKopecks;
     if (hundredths < 0 || hundredths > 99999999)
         throw std::invalid_argument("Недопустимый объём услуг.");
-    return (plan.monthlyKopecks * hundredths + 50) / 100;
+    return (plan.rateKopecks * hundredths + 50) / 100;
 }
 
 bool BillingService::apply(const UsageRecord &r, const Tariff &plan, bool skipBilled)
@@ -204,16 +204,16 @@ bool BillingService::apply(const UsageRecord &r, const Tariff &plan, bool skipBi
     }
     if (!run(db, "SELECT 1 FROM subscribers s JOIN tariffs t ON t.id=s.tariff_id "
                  "WHERE account=? AND t.id=? AND t.kind=? AND t.fee=? AND t.name=?",
-             {r.account, plan.id, int(plan.kind), plan.monthlyKopecks, plan.name}).next())
+             {r.account, plan.id, int(plan.kind), plan.rateKopecks, plan.name}).next())
         throw std::runtime_error("Данные тарифа изменились. Обновите список.");
     const int units = plan.kind == Kind::Monthly ? 100 : r.hundredths;
     const auto total = calculate(plan, units);
     const QString unit = plan.kind == Kind::Monthly ? "мес." : plan.kind == Kind::Hour ? "ч" : "ГБ";
     const auto detail = QString("%1 · %2 %3 × %4 ₽").arg(plan.name)
-        .arg(units / 100.0, 0, 'f', 2).arg(unit).arg(plan.monthlyKopecks / 100.0, 0, 'f', 2);
+        .arg(units / 100.0, 0, 'f', 2).arg(unit).arg(plan.rateKopecks / 100.0, 0, 'f', 2);
     const auto id = store.post(r.account, -total, detail, period);
     run(db, "INSERT INTO usage_records(operation_id,tariff_id,kind,rate,hundredths) VALUES(?,?,?,?,?)",
-        {id, plan.id, int(plan.kind), plan.monthlyKopecks, units});
+        {id, plan.id, int(plan.kind), plan.rateKopecks, units});
     return true;
 }
 
@@ -236,4 +236,15 @@ int BillingService::chargeMonthly(QDate month)
         }
     });
     return count;
+}
+
+QList<Operation> Storage::history() const
+{
+    QList<Operation> result;
+    auto q = run(db, "SELECT account,created,period,detail,amount,balance_after "
+                     "FROM operations ORDER BY id DESC");
+    while (q.next())
+        result.append(Operation{q.value(0).toString(), q.value(1).toString(), q.value(2).toString(),
+                                q.value(3).toString(), q.value(4).toLongLong(), q.value(5).toLongLong()});
+    return result;
 }

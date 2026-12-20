@@ -2,6 +2,7 @@
 #include "storage.h"
 #include <QMainWindow>
 #include <memory>
+
 namespace Ui { class MainWindow; }
 
 class MainWindow : public QMainWindow {
@@ -11,7 +12,18 @@ public:
 private:
     std::unique_ptr<Ui::MainWindow> ui;
     Storage &store;
+    QList<Tariff> plans;
+    QList<Subscriber> people;
+    QList<Operation> operations;
     void refresh();
-    void addTariff();
-    void addSubscriber();
+    void filterPeople();
+    void showHistory();
+    void resetFilters();
+    void editTariff(bool editing);
+    void editSubscriber(bool editing);
+    void toggleArchive();
+    void pay();
+    void charge();
+    void batch();
+    void perform(const std::function<QString()> &action);
 };

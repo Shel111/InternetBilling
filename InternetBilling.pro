@@ -10,7 +10,11 @@ SOURCES += src/main.cpp \
            src/storage.cpp
 HEADERS += src/mainwindow.h \
            src/storage.h
-FORMS += src/mainwindow.ui
+FORMS += src/mainwindow.ui \
+         src/subscriberdialog.ui \
+         src/tariffdialog.ui \
+         src/paymentdialog.ui \
+         src/chargedialog.ui
 
 DISTFILES += docs/iteration-1.md \
              docs/use-cases.puml \
