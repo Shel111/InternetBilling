@@ -1,0 +1,28 @@
+@startuml
+left to right direction
+actor "Оператор" as A
+rectangle "Интернет-биллинг 0.2" {
+  usecase "Создать, изменить или архивировать тариф" as T
+  usecase "Найти абонента" as F
+  usecase "Создать или изменить карточку" as S
+  usecase "Сменить тариф" as P
+  usecase "Зачислить платёж" as Pay
+  usecase "Провести начисление" as C
+  usecase "Проверить расчётный месяц" as M
+  usecase "Начислить группе безлимитных счетов" as B
+  usecase "Записать операцию и баланс" as O
+  usecase "Отфильтровать историю" as H
+}
+A --> T
+A --> F
+A --> S
+P ..> S : <<extend>>
+A --> Pay
+A --> C
+A --> B
+A --> H
+C ..> M : <<include>>
+B ..> M : <<include>>
+Pay ..> O : <<include>>
+C ..> O : <<include>>
+@enduml
