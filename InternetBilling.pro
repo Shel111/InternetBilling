@@ -24,3 +24,5 @@ DISTFILES += docs/iteration-1.md \
              tests/window_test.cpp \
              CMakeLists.txt
 DISTFILES += docs/iteration-2.md docs/use-cases-2.puml
+
+DISTFILES += docs/iteration-3.md
