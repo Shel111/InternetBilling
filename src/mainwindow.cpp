@@ -1,5 +1,6 @@
 #include "mainwindow.h"
 #include "pricing.h"
+#include <QFileDialog>
 #include "ui_mainwindow.h"
 #include "ui_subscriberdialog.h"
 #include "ui_tariffdialog.h"
@@ -60,6 +61,12 @@ MainWindow::MainWindow(Storage &storage)
     ui->setupUi(this);
     ui->batchMonth->setDate(QDate::currentDate());
     resetFilters();
+    const auto today = QDate::currentDate();
+    ui->reportFrom->setDate(QDate(today.year(), today.month(), 1));
+    ui->reportTo->setDate(today);
+    connect(ui->reportFrom, &QDateEdit::dateChanged, this, &MainWindow::updateReport);
+    connect(ui->reportTo, &QDateEdit::dateChanged, this, &MainWindow::updateReport);
+    connect(ui->exportCsv, &QPushButton::clicked, this, &MainWindow::exportReport);
     connect(&facade, &BillingFacade::dataChanged, this, [this] {
         try {
             refresh();
@@ -102,6 +109,7 @@ void MainWindow::refresh()
     plans = facade.tariffs();
     people = facade.subscribers();
     operations = facade.history();
+    updateReport();
     ui->tariffTable->setRowCount(0);
     ui->subscriberTable->setRowCount(0);
     QHash<int, QString> names;
@@ -330,4 +338,41 @@ void MainWindow::showHistory()
     }
     for (auto *table : {ui->historyTable, ui->paymentsTable, ui->chargesTable})
         table->resizeColumnsToContents();
+}
+
+void MainWindow::updateReport()
+{
+    ui->reportTable->setRowCount(0);
+    ui->exportCsv->setEnabled(false);
+    try {
+        report = Report::build(people, operations, ui->reportFrom->date(), ui->reportTo->date());
+    } catch (const std::exception &e) {
+        ui->reportSummary->setText(QString::fromUtf8(e.what()));
+        return;
+    }
+    ui->reportSummary->setText(
+        QString("На сегодня: %1 абонентов · %2 активных · %3 заблокированных · Долг: %4 ₽"
+                "\nЗа период: платежи %5 ₽ · начисления %6 ₽")
+            .arg(report.rows.size()).arg(report.rows.size() - report.blocked).arg(report.blocked)
+            .arg(money(report.debt), money(report.paid), money(report.charged)));
+    for (const auto &r : report.rows)
+        append(ui->reportTable, {r.account, r.name, money(r.paid), money(r.charged),
+            money(r.balance), ServiceState::forBalance(r.balance).title()});
+    ui->reportTable->resizeColumnsToContents();
+    ui->exportCsv->setEnabled(!report.rows.isEmpty());
+}
+
+void MainWindow::exportReport()
+{
+    const QString name = QString("billing_%1_%2.csv")
+        .arg(ui->reportFrom->date().toString(Qt::ISODate), ui->reportTo->date().toString(Qt::ISODate));
+    const auto path = QFileDialog::getSaveFileName(this, "Экспорт отчёта", name, "CSV (*.csv)");
+    if (path.isEmpty())
+        return;
+    try {
+        report.saveCsv(path);
+        ui->notice->setText("Отчёт сохранён: " + path);
+    } catch (const std::exception &e) {
+        QMessageBox::warning(this, "Ошибка экспорта", QString::fromUtf8(e.what()));
+    }
 }

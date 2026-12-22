@@ -34,7 +34,7 @@ private slots:
         MainWindow w(storage);
         w.show();
         auto *tabs = w.findChild<QTabWidget *>("tabs");
-        QCOMPARE(tabs->count(), 5);
+        QCOMPARE(tabs->count(), 6);
         QVERIFY(!w.findChild<QPushButton *>("subscriberAdd")->isEnabled());
         tabs->setCurrentIndex(1);
         open(w, "tariffAdd", [](QDialog *d) {
@@ -78,6 +78,28 @@ private slots:
         QCOMPARE(history->rowCount(), 0);
         w.findChild<QPushButton *>("reset")->click();
         QCOMPARE(history->rowCount(), 2);
+        tabs->setCurrentIndex(5);
+        auto *report = w.findChild<QTableWidget *>("reportTable");
+        QCOMPARE(report->rowCount(), 1);
+        QCOMPARE(report->item(0,5)->text(), "Активен");
+        auto *from = w.findChild<QDateEdit *>("reportFrom");
+        from->setDate(QDate::currentDate().addDays(1));
+        QVERIFY(!w.findChild<QPushButton *>("exportCsv")->isEnabled());
+        from->setDate(QDate::currentDate());
+        QVERIFY(w.findChild<QPushButton *>("exportCsv")->isEnabled());
+        tabs->setCurrentIndex(3);
+        open(w, "charge", [](QDialog *d) {
+            d->findChild<QDateEdit *>("month")->setDate(QDate::currentDate().addMonths(1));
+            d->findChild<QDoubleSpinBox *>("usage")->setValue(10);
+        });
+        QCOMPARE(report->item(0,5)->text(), "Заблокирован");
+        QCOMPARE(table->item(0,7)->text(), "Заблокирован");
+        tabs->setCurrentIndex(2);
+        open(w, "pay", [](QDialog *d) {
+            d->findChild<QDoubleSpinBox *>("amount")->setValue(23);
+        });
+        QCOMPARE(report->item(0,5)->text(), "Активен");
+        QCOMPARE(storage.subscribers().first().balanceKopecks, 0LL);
     }
 };
 QTEST_MAIN(WindowTest)

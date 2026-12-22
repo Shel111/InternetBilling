@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
   <class>MainWindow</class>
   <widget class="QMainWindow" name="MainWindow">
@@ -11,7 +11,7 @@
       </rect>
     </property>
     <property name="windowTitle">
-      <string>Интернет-биллинг</string>
+      <string>Интернет-биллинг · 0.3</string>
     </property>
     <widget class="QWidget" name="centralWidget">
       <layout class="QVBoxLayout" name="rootLayout">
@@ -508,6 +508,111 @@
                     <column>
                       <property name="text">
                         <string>Детали</string>
+                      </property>
+                    </column>
+                  </widget>
+                </item>
+              </layout>
+            </widget>
+            <widget class="QWidget" name="reportPage">
+              <attribute name="title">
+                <string>Статистика</string>
+              </attribute>
+              <layout class="QVBoxLayout" name="reportLayout">
+                <item>
+                  <layout class="QHBoxLayout" name="reportFilters">
+                    <item>
+                      <widget class="QLabel" name="periodLabel">
+                        <property name="text">
+                          <string>Дата операции с</string>
+                        </property>
+                      </widget>
+                    </item>
+                    <item>
+                      <widget class="QDateEdit" name="reportFrom">
+                        <property name="calendarPopup">
+                          <bool>true</bool>
+                        </property>
+                      </widget>
+                    </item>
+                    <item>
+                      <widget class="QLabel" name="periodEndLabel">
+                        <property name="text">
+                          <string>по</string>
+                        </property>
+                      </widget>
+                    </item>
+                    <item>
+                      <widget class="QDateEdit" name="reportTo">
+                        <property name="calendarPopup">
+                          <bool>true</bool>
+                        </property>
+                      </widget>
+                    </item>
+                    <item>
+                      <widget class="QPushButton" name="exportCsv">
+                        <property name="text">
+                          <string>Сохранить CSV</string>
+                        </property>
+                      </widget>
+                    </item>
+                  </layout>
+                </item>
+                <item>
+                  <widget class="QLabel" name="reportSummary">
+                    <property name="wordWrap">
+                      <bool>true</bool>
+                    </property>
+                    <property name="text">
+                      <string>Сводка по лицевым счетам</string>
+                    </property>
+                  </widget>
+                </item>
+                <item>
+                  <widget class="QTableWidget" name="reportTable">
+                    <property name="editTriggers">
+                      <set>QAbstractItemView::NoEditTriggers</set>
+                    </property>
+                    <property name="alternatingRowColors">
+                      <bool>true</bool>
+                    </property>
+                    <property name="selectionBehavior">
+                      <enum>QAbstractItemView::SelectRows</enum>
+                    </property>
+                    <attribute name="horizontalHeaderStretchLastSection">
+                      <bool>true</bool>
+                    </attribute>
+                    <attribute name="verticalHeaderVisible">
+                      <bool>false</bool>
+                    </attribute>
+                    <column>
+                      <property name="text">
+                        <string>Счёт</string>
+                      </property>
+                    </column>
+                    <column>
+                      <property name="text">
+                        <string>ФИО</string>
+                      </property>
+                    </column>
+                    <column>
+                      <property name="text">
+                        <string>Платежи, ₽</string>
+                      </property>
+                    </column>
+                    <column>
+                      <property name="text">
+                        <string>Начисления, ₽</string>
+                      </property>
+                    </column>
+                    <column>
+                      <property name="text">
+                        <string>Текущий баланс, ₽</string>
+                      </property>
+                    </column>
+                    <column>
+                      <property name="text">
+                        <string>Статус</string>
                       </property>
                     </column>
                   </widget>

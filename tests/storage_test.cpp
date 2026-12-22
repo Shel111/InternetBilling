@@ -1,5 +1,6 @@
 #include "facade.h"
 #include "pricing.h"
+#include "report.h"
 #include <QtTest>
 #include <QSqlQuery>
 #include <stdexcept>
@@ -160,6 +161,29 @@ private slots:
         QCOMPARE(app.chargeMonthly({2026,2,1}), 1);
         QCOMPARE(changes.size(), 6);
         QCOMPARE(app.history().size(), 4);
+    }
+
+    void dateRangeAndCsv()
+    {
+        const QList<Subscriber> people{{"001","Анна; \"А\"",1,-50}, {"002","=1+1",1,100}};
+        const QList<Operation> ops{
+            {"001","2026-03-01T10:00:00","","Карта",200,200},
+            {"001","2026-03-31T23:59:59","2026-02","Тариф",-250,-50},
+            {"002","2026-04-01T00:00:00","","Карта",100,100}};
+        const QDate from(2026,3,1), to(2026,3,31);
+        auto report = Report::build(people, ops, from, to);
+        QCOMPARE(report.paid, 200LL);
+        QCOMPARE(report.charged, 250LL);
+        QCOMPARE(report.debt, 50LL);
+        QCOMPARE(report.blocked, 1);
+        QCOMPARE(report.rows.last().paid, 0LL);
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, Report::build(people, ops, to, from));
+        QFile csv(directory.filePath("report.csv"));
+        report.saveCsv(csv.fileName());
+        QVERIFY(csv.open(QIODevice::ReadOnly));
+        const auto text = QString::fromUtf8(csv.readAll());
+        QVERIFY(text.contains("\"Анна; \"\"А\"\"\";2,00;2,50;-0,50;Заблокирован"));
+        QVERIFY(text.contains("\"'=1+1\""));
     }
 
     void rollback()

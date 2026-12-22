@@ -1,5 +1,6 @@
 #pragma once
 #include "facade.h"
+#include "report.h"
 #include <QMainWindow>
 #include <memory>
 
@@ -12,6 +13,9 @@ public:
 private:
     std::unique_ptr<Ui::MainWindow> ui;
     BillingFacade facade;
+    Report report;
+    void updateReport();
+    void exportReport();
     QList<Tariff> plans;
     QList<Subscriber> people;
     QList<Operation> operations;
