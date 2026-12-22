@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(InternetBilling VERSION 0.2.0 LANGUAGES CXX)
+project(InternetBilling VERSION 0.3.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(MSVC)
@@ -7,7 +7,8 @@ if(MSVC)
 endif()
 find_package(Qt6 REQUIRED COMPONENTS Widgets Sql)
 qt_standard_project_setup()
-add_library(storage STATIC src/storage.cpp src/storage.h src/domain.h)
+add_library(storage STATIC src/storage.cpp src/storage.h src/domain.h
+    src/pricing.cpp src/pricing.h src/services.cpp src/services.h)
 target_include_directories(storage PUBLIC src)
 target_link_libraries(storage PUBLIC Qt6::Sql)
 add_library(billing_ui STATIC src/mainwindow.cpp src/mainwindow.h src/mainwindow.ui

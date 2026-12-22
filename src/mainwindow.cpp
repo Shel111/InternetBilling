@@ -1,3 +1,4 @@
+#include "services.h"
 #include "mainwindow.h"
 #include "ui_mainwindow.h"
 #include "ui_subscriberdialog.h"
@@ -109,7 +110,7 @@ void MainWindow::refresh()
         append(ui->subscriberTable, {s.account, s.fullName, s.phone, s.address,
                names.value(s.tariffId), money(s.balanceKopecks),
                s.registered.isValid() ? s.registered.toString("dd.MM.yyyy") : "—",
-               s.balanceKopecks < 0 ? "Задолженность" : "Активен"});
+               s.balanceKopecks < 0 ? "Заблокирован" : "Активен"});
     ui->subscriberAdd->setEnabled(available);
     ui->subscriberEdit->setEnabled(!people.isEmpty());
     ui->pay->setEnabled(!people.isEmpty());

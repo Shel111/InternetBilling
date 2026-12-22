@@ -1,8 +1,7 @@
 #pragma once
+#include "domain.h"
 #include <QSqlDatabase>
 #include <QList>
-
-#include "domain.h"
 #include <functional>
 
 class Storage {
@@ -18,28 +17,12 @@ public:
     QList<Subscriber> subscribers() const;
 private:
     friend class PaymentService;
+    bool billed(const QString &account, const QString &period) const;
+    qint64 checkedBalance(const QString &account, const Tariff &expected) const;
+    void recordUsage(qint64 operation, const Tariff &plan, int units);
     friend class BillingService;
     qint64 post(const QString &account, qint64 amount, const QString &detail,
                 const QString &period = {});
     void atomic(const std::function<void()> &work);
     QSqlDatabase db;
-};
-
-class PaymentService {
-public:
-    explicit PaymentService(Storage &storage) : store(storage) {}
-    void pay(const QString &account, qint64 amount, const QString &method);
-private:
-    Storage &store;
-};
-
-class BillingService {
-public:
-    explicit BillingService(Storage &storage) : store(storage) {}
-    static qint64 calculate(const Tariff &plan, int hundredths);
-    void charge(const UsageRecord &record, const Tariff &expected);
-    int chargeMonthly(QDate month);
-private:
-    Storage &store;
-    bool apply(const UsageRecord &record, const Tariff &expected, bool skipBilled);
 };

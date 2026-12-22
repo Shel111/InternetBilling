@@ -1,4 +1,5 @@
-#include "storage.h"
+#include "services.h"
+#include "pricing.h"
 #include <QtTest>
 #include <QSqlQuery>
 #include <stdexcept>
@@ -108,15 +109,17 @@ private slots:
         s.address = "Дом 1";
         store.updateSubscriber(s);
         QVERIFY_THROWS_EXCEPTION(std::runtime_error, bill.charge({"01",{2026,1,31},200}, plans[1]));
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, bill.charge({"01",{2026,2,1},250}, plans[1]));
+        pay.pay("01",20000,"Карта");
         bill.charge({"01",{2026,2,1},250}, plans[1]);
-        QCOMPARE(store.history().size(), 4);
-        QCOMPARE(store.history().first().balanceAfter, -22500LL);
+        QCOMPARE(store.history().size(), 5);
+        QCOMPARE(store.history().first().balanceAfter, -2500LL);
         QCOMPARE(store.subscribers().first().address, "Дом 1");
         plans[1].archived = true;
         store.updateTariff(plans[1]);
         QVERIFY_THROWS_EXCEPTION(std::runtime_error, store.addSubscriber({"02","Пётр",plans[1].id}));
         store.updateSubscriber(s);
-        QCOMPARE(store.subscribers().first().balanceKopecks, -22500LL);
+        QCOMPARE(store.subscribers().first().balanceKopecks, -2500LL);
     }
 
     void batch()
