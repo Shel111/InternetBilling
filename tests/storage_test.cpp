@@ -1,4 +1,4 @@
-#include "services.h"
+#include "facade.h"
 #include "pricing.h"
 #include <QtTest>
 #include <QSqlQuery>
@@ -137,6 +137,29 @@ private slots:
         QCOMPARE(store.subscribers().last().balanceKopecks, 0LL);
         bill.charge({"3",{2026,1,1},125}, plans[1]);
         QCOMPARE(store.subscribers().last().balanceKopecks, -625LL);
+    }
+
+    void suspensionAndSignals()
+    {
+        Storage store(db);
+        BillingFacade app(store);
+        QSignalSpy changes(&app, &BillingFacade::dataChanged);
+        app.saveTariff({0, "Дом", 10, 500});
+        const auto plan = app.tariffs().first();
+        app.saveSubscriber({"001", "Анна", plan.id}, false);
+        app.charge({"001", {2026,1,1}, 100}, plan);
+        QCOMPARE(changes.size(), 3);
+        QVERIFY(!ServiceState::forBalance(app.subscribers().first().balanceKopecks).allowsCharge());
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, app.charge({"001",{2026,2,1},100}, plan));
+        QCOMPARE(app.chargeMonthly({2026,2,1}), 0);
+        QCOMPARE(changes.size(), 3);
+        app.pay("001", 499, "Карта");
+        QCOMPARE(app.chargeMonthly({2026,2,1}), 0);
+        app.pay("001", 1, "Карта");
+        QVERIFY(ServiceState::forBalance(app.subscribers().first().balanceKopecks).allowsCharge());
+        QCOMPARE(app.chargeMonthly({2026,2,1}), 1);
+        QCOMPARE(changes.size(), 6);
+        QCOMPARE(app.history().size(), 4);
     }
 
     void rollback()

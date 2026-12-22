@@ -1,5 +1,5 @@
 #pragma once
-#include "storage.h"
+#include "facade.h"
 #include <QMainWindow>
 #include <memory>
 
@@ -11,7 +11,7 @@ public:
     ~MainWindow() override;
 private:
     std::unique_ptr<Ui::MainWindow> ui;
-    Storage &store;
+    BillingFacade facade;
     QList<Tariff> plans;
     QList<Subscriber> people;
     QList<Operation> operations;

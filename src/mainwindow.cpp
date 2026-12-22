@@ -1,5 +1,5 @@
-#include "services.h"
 #include "mainwindow.h"
+#include "pricing.h"
 #include "ui_mainwindow.h"
 #include "ui_subscriberdialog.h"
 #include "ui_tariffdialog.h"
@@ -17,7 +17,7 @@ QString money(qint64 value)
 
 QString unit(Kind kind)
 {
-    return kind == Kind::Monthly ? "мес." : kind == Kind::Hour ? "ч" : "ГБ";
+    return TariffCalculator::forKind(kind).createStrategy()->unit();
 }
 
 void append(QTableWidget *table, const QStringList &values)
@@ -55,11 +55,19 @@ void fillPeople(QComboBox *box, const QList<Subscriber> &people, int selected)
 MainWindow::~MainWindow() = default;
 
 MainWindow::MainWindow(Storage &storage)
-    : ui(std::make_unique<Ui::MainWindow>()), store(storage)
+    : ui(std::make_unique<Ui::MainWindow>()), facade(storage)
 {
     ui->setupUi(this);
     ui->batchMonth->setDate(QDate::currentDate());
     resetFilters();
+    connect(&facade, &BillingFacade::dataChanged, this, [this] {
+        try {
+            refresh();
+        } catch (const std::exception &e) {
+            QMessageBox::warning(this, "Данные сохранены",
+                "Не удалось обновить окно. Перезапустите программу. " + QString::fromUtf8(e.what()));
+        }
+    });
     connect(ui->search, &QLineEdit::textChanged, this, &MainWindow::filterPeople);
     connect(ui->tariffAdd, &QPushButton::clicked, this, [this] { editTariff(false); });
     connect(ui->tariffEdit, &QPushButton::clicked, this, [this] { editTariff(true); });
@@ -82,7 +90,6 @@ void MainWindow::perform(const std::function<QString()> &action)
     try {
         const auto result = action();
         if (!result.isEmpty()) {
-            refresh();
             ui->notice->setText(result);
         }
     } catch (const std::exception &e) {
@@ -92,9 +99,9 @@ void MainWindow::perform(const std::function<QString()> &action)
 
 void MainWindow::refresh()
 {
-    plans = store.tariffs();
-    people = store.subscribers();
-    operations = store.history();
+    plans = facade.tariffs();
+    people = facade.subscribers();
+    operations = facade.history();
     ui->tariffTable->setRowCount(0);
     ui->subscriberTable->setRowCount(0);
     QHash<int, QString> names;
@@ -110,7 +117,7 @@ void MainWindow::refresh()
         append(ui->subscriberTable, {s.account, s.fullName, s.phone, s.address,
                names.value(s.tariffId), money(s.balanceKopecks),
                s.registered.isValid() ? s.registered.toString("dd.MM.yyyy") : "—",
-               s.balanceKopecks < 0 ? "Заблокирован" : "Активен"});
+               ServiceState::forBalance(s.balanceKopecks).title()});
     ui->subscriberAdd->setEnabled(available);
     ui->subscriberEdit->setEnabled(!people.isEmpty());
     ui->pay->setEnabled(!people.isEmpty());
@@ -169,7 +176,7 @@ void MainWindow::editTariff(bool editing)
             t.speedMbps = f.speed->value();
             t.rateKopecks = qRound64(f.price->value() * 100);
             t.kind = Kind(f.kind->currentIndex());
-            editing ? store.updateTariff(t) : store.addTariff(t);
+            facade.saveTariff(t);
         }) ? QString("Тариф сохранён.") : QString();
     });
 }
@@ -184,7 +191,7 @@ void MainWindow::toggleArchive()
     auto t = plans.at(i);
     perform([&] {
         t.archived = !t.archived;
-        store.updateTariff(t);
+        facade.saveTariff(t);
         return t.archived ? QString("Тариф в архиве. Текущие подключения сохранены.")
                           : QString("Тариф доступен для подключения.");
     });
@@ -219,7 +226,7 @@ void MainWindow::editSubscriber(bool editing)
             s.phone = f.phone->text();
             s.address = f.address->text();
             s.tariffId = f.plan->currentData().toInt();
-            editing ? store.updateSubscriber(s) : store.addSubscriber(s);
+            facade.saveSubscriber(s, editing);
             ui->search->clear();
         }) ? QString("Абонент сохранён.") : QString();
     });
@@ -238,7 +245,7 @@ void MainWindow::pay()
     update();
     perform([&] {
         return submit(dialog, f, [&] {
-            PaymentService(store).pay(f.person->currentData().toString(),
+            facade.pay(f.person->currentData().toString(),
                                       qRound64(f.amount->value() * 100), f.method->currentText());
         }) ? QString("Платёж зачислен.") : QString();
     });
@@ -258,6 +265,9 @@ void MainWindow::charge()
     };
     auto update = [&] {
         const auto &s = people.at(f.person->currentIndex());
+        const bool active = ServiceState::forBalance(s.balanceKopecks).allowsCharge();
+        f.save->setEnabled(active);
+        f.error->setText(active ? "" : "Счёт заблокирован до погашения долга.");
         for (const auto &t : plans)
             if (t.id == s.tariffId)
                 current = t;
@@ -272,7 +282,7 @@ void MainWindow::charge()
     update();
     perform([&] {
         return submit(dialog, f, [&] {
-            BillingService(store).charge({f.person->currentData().toString(), f.month->date(),
+            facade.charge({f.person->currentData().toString(), f.month->date(),
                                           qRound(f.usage->value() * 100)}, current);
         }) ? QString("Начисление проведено.") : QString();
     });
@@ -283,11 +293,11 @@ void MainWindow::batch()
     const auto month = ui->batchMonth->date();
     if (QMessageBox::question(this, "Групповое начисление",
         "Списать плату за " + month.toString("MM.yyyy") +
-        " у всех абонентов с безлимитным тарифом? Уже обработанные счета будут пропущены.",
+        " у всех абонентов с безлимитным тарифом? Заблокированные и уже обработанные счета будут пропущены.",
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
         return;
     perform([&] {
-        return QString("Начислено по счетам: %1").arg(BillingService(store).chargeMonthly(month));
+        return QString("Начислено по счетам: %1").arg(facade.chargeMonthly(month));
     });
 }
 
