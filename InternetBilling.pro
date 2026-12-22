@@ -5,6 +5,7 @@ TARGET = InternetBilling
 msvc:QMAKE_CXXFLAGS += /utf-8
 
 INCLUDEPATH += src
+HEADERS += src/domain.h
 SOURCES += src/main.cpp \
            src/mainwindow.cpp \
            src/storage.cpp
