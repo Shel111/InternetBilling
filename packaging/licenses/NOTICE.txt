@@ -1,0 +1,8 @@
+InternetBilling 1.0.0
+Qt 6.8.2 (Qt Core, Gui, Widgets, Sql and plugins) is dynamically linked.
+Copyright The Qt Company Ltd and other contributors. GNU LGPL version 3.
+Source: https://download.qt.io/archive/qt/6.8/6.8.2/single/
+The Qt libraries may be replaced with modified ABI-compatible versions.
+Debugging modifications to these libraries is permitted.
+SQLite: https://sqlite.org/
+Microsoft Visual C++ Runtime: Copyright Microsoft Corporation.

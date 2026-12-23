@@ -1,0 +1,36 @@
+name: Windows Qt
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.2'
+          arch: win64_msvc2022_64
+      - name: Configure
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+      - name: Compile
+        run: cmake --build build --config Release --parallel 4
+      - name: Test
+        run: ctest --test-dir build -C Release --timeout 90 --output-on-failure
+      - name: Package and verify
+        run: ./packaging/package.ps1 -Executable build/Release/InternetBilling.exe -OutputDir out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: InternetBilling-Windows
+          path: out/InternetBilling-1.0.0-win64.zip
+          if-no-files-found: error
