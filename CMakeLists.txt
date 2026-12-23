@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(InternetBilling VERSION 0.3.0 LANGUAGES CXX)
+project(InternetBilling VERSION 1.0.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(MSVC)
@@ -7,13 +7,32 @@ if(MSVC)
 endif()
 find_package(Qt6 REQUIRED COMPONENTS Widgets Sql)
 qt_standard_project_setup()
-add_library(storage STATIC src/storage.cpp src/storage.h src/domain.h
-    src/pricing.cpp src/pricing.h src/services.cpp src/services.h
-    src/facade.cpp src/facade.h src/report.cpp src/report.h)
-target_include_directories(storage PUBLIC src)
+add_library(storage STATIC
+    src/database/storage.cpp
+    src/database/storage.h
+    src/domain/domain.h
+    src/pricing/pricing.cpp
+    src/pricing/pricing.h
+    src/reports/report.cpp
+    src/reports/report.h
+    src/services/facade.cpp
+    src/services/facade.h
+    src/services/services.cpp
+    src/services/services.h
+    src/states/state.cpp
+    src/states/state.h)
+target_include_directories(storage PUBLIC src/domain src/database src/pricing src/states src/services src/reports)
 target_link_libraries(storage PUBLIC Qt6::Sql)
-add_library(billing_ui STATIC src/mainwindow.cpp src/mainwindow.h src/mainwindow.ui
-    src/subscriberdialog.ui src/tariffdialog.ui src/paymentdialog.ui src/chargedialog.ui)
+
+add_library(billing_ui STATIC
+    src/ui/chargedialog.ui
+    src/ui/mainwindow.cpp
+    src/ui/mainwindow.h
+    src/ui/mainwindow.ui
+    src/ui/paymentdialog.ui
+    src/ui/subscriberdialog.ui
+    src/ui/tariffdialog.ui)
+target_include_directories(billing_ui PUBLIC src/ui)
 target_link_libraries(billing_ui PUBLIC Qt6::Widgets storage)
 qt_add_executable(InternetBilling WIN32 src/main.cpp)
 target_link_libraries(InternetBilling PRIVATE billing_ui)

@@ -1,3 +1,4 @@
+#include "state.h"
 #include "services.h"
 #include "pricing.h"
 #include <QHash>

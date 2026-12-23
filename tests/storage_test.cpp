@@ -1,3 +1,4 @@
+#include "state.h"
 #include "facade.h"
 #include "pricing.h"
 #include "report.h"

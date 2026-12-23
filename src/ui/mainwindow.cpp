@@ -1,3 +1,4 @@
+#include "state.h"
 #include "mainwindow.h"
 #include "pricing.h"
 #include <QFileDialog>

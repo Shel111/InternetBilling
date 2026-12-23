@@ -11,7 +11,7 @@
       </rect>
     </property>
     <property name="windowTitle">
-      <string>Интернет-биллинг · 0.3</string>
+      <string>Интернет-биллинг · 1.0</string>
     </property>
     <widget class="QWidget" name="centralWidget">
       <layout class="QVBoxLayout" name="rootLayout">
