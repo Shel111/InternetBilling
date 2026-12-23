@@ -37,6 +37,10 @@ Report Report::build(const QList<Subscriber> &people, const QList<Operation> &op
     if (!from.isValid() || !to.isValid() || from > to)
         throw std::invalid_argument("Начало периода должно быть не позднее окончания.");
     Report report;
+    const qint64 days = from.daysTo(to) + 1;
+    const qint64 span = (days + 13) / 14;
+    for (qint64 offset=0; offset<days; offset+=span)
+        report.buckets.append(Bucket{from.addDays(offset), qMin(to, from.addDays(offset+span-1))});
     QHash<QString, qsizetype> index;
     for (const auto &s : people) {
         index.insert(s.account, report.rows.size());
@@ -51,10 +55,13 @@ Report Report::build(const QList<Subscriber> &people, const QList<Operation> &op
         if (!day.isValid() || day < from || day > to || !index.contains(op.account))
             continue;
         auto &row = report.rows[index.value(op.account)];
+        auto &bucket = report.buckets[from.daysTo(day) / span];
         if (op.period.isEmpty()) {
+            accumulateMoney(bucket.paid, op.amount);
             accumulateMoney(row.paid, op.amount);
             accumulateMoney(report.paid, op.amount);
         } else {
+            accumulateMoney(bucket.charged, -op.amount);
             accumulateMoney(row.charged, -op.amount);
             accumulateMoney(report.charged, -op.amount);
         }

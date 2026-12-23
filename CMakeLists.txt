@@ -25,7 +25,7 @@ add_library(storage STATIC src/database/demo.cpp src/database/demo.h
 target_include_directories(storage PUBLIC src/domain src/database src/pricing src/states src/services src/reports)
 target_link_libraries(storage PUBLIC Qt6::Sql)
 
-add_library(billing_ui STATIC
+add_library(billing_ui STATIC src/ui/revenuechart.cpp src/ui/revenuechart.h
     src/ui/chargedialog.ui
     src/ui/mainwindow.cpp
     src/ui/mainwindow.h

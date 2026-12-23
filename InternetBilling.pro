@@ -40,3 +40,6 @@ SOURCES += src/database/demo.cpp
 HEADERS += src/database/demo.h
 
 RESOURCES += resources/resources.qrc
+
+SOURCES += src/ui/revenuechart.cpp
+HEADERS += src/ui/revenuechart.h

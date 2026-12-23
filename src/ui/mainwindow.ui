@@ -614,6 +614,55 @@
                   </widget>
                 </item>
                 <item>
+                  <layout class="QHBoxLayout" name="insights">
+                    <item>
+                      <widget class="RevenueChart" name="chart">
+                        <property name="minimumSize">
+                          <size>
+                            <width>360</width>
+                            <height>170</height>
+                          </size>
+                        </property>
+                        <property name="accessibleName">
+                          <string>Платежи и начисления по датам</string>
+                        </property>
+                      </widget>
+                    </item>
+                    <item>
+                      <widget class="QTableWidget" name="distribution">
+                        <property name="maximumSize">
+                          <size>
+                            <width>315</width>
+                            <height>230</height>
+                          </size>
+                        </property>
+                        <property name="editTriggers">
+                          <set>QAbstractItemView::NoEditTriggers</set>
+                        </property>
+                        <property name="alternatingRowColors">
+                          <bool>true</bool>
+                        </property>
+                        <attribute name="horizontalHeaderStretchLastSection">
+                          <bool>true</bool>
+                        </attribute>
+                        <attribute name="verticalHeaderVisible">
+                          <bool>false</bool>
+                        </attribute>
+                        <column>
+                          <property name="text">
+                            <string>Тариф</string>
+                          </property>
+                        </column>
+                        <column>
+                          <property name="text">
+                            <string>Абонентов</string>
+                          </property>
+                        </column>
+                      </widget>
+                    </item>
+                  </layout>
+                </item>
+                <item>
                   <widget class="QTableWidget" name="reportTable">
                     <property name="editTriggers">
                       <set>QAbstractItemView::NoEditTriggers</set>
@@ -680,6 +729,13 @@
       </layout>
     </widget>
   </widget>
+  <customwidgets>
+    <customwidget>
+      <class>RevenueChart</class>
+      <extends>QWidget</extends>
+      <header>revenuechart.h</header>
+    </customwidget>
+  </customwidgets>
   <resources />
   <connections />
 </ui>

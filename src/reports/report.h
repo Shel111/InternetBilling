@@ -7,7 +7,13 @@ struct AccountSummary {
     qint64 paid = 0, charged = 0, balance = 0;
 };
 
+struct Bucket {
+    QDate first, last;
+    qint64 paid = 0, charged = 0;
+};
+
 struct Report {
+    QList<Bucket> buckets;
     QList<AccountSummary> rows;
     int blocked = 0;
     qint64 paid = 0, charged = 0, debt = 0;

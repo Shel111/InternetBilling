@@ -60,7 +60,7 @@ void append(QTableWidget *table, const QStringList &values)
         auto *cell = new Cell(text);
         cell->setData(Qt::UserRole, row);
         const auto heading = table->horizontalHeaderItem(i)->text();
-        if (heading.contains("₽") || heading.contains("Мбит")) {
+        if (heading.contains("₽") || heading.contains("Мбит") || heading == "Абонентов") {
             const auto number = QLocale().toDouble(text);
             cell->setData(Qt::UserRole + 1, qRound64(number * 100));
             cell->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -139,7 +139,7 @@ MainWindow::MainWindow(Storage &storage)
     ui->batchMonth->setDate(QDate::currentDate());
     resetFilters();
     const auto today = QDate::currentDate();
-    ui->reportFrom->setDate(QDate(today.year(), today.month(), 1));
+    ui->reportFrom->setDate(today.addDays(-13));
     ui->reportTo->setDate(today);
     connect(ui->reportFrom, &QDateEdit::dateChanged, this, &MainWindow::updateReport);
     connect(ui->reportTo, &QDateEdit::dateChanged, this, &MainWindow::updateReport);
@@ -439,6 +439,15 @@ void MainWindow::showHistory()
 
 void MainWindow::updateReport()
 {
+    ui->distribution->setSortingEnabled(false);
+    ui->distribution->setRowCount(0);
+    QHash<int,int> counts;
+    for (const auto &s : people)
+        ++counts[s.tariffId];
+    for (const auto &t : plans)
+        append(ui->distribution, {t.name, QString::number(counts.value(t.id))});
+    finishTable(ui->distribution);
+    ui->chart->setSeries({});
     ui->reportTable->setSortingEnabled(false);
     ui->reportTable->setRowCount(0);
     ui->exportCsv->setEnabled(false);
@@ -448,6 +457,7 @@ void MainWindow::updateReport()
         ui->reportSummary->setText(QString::fromUtf8(e.what()));
         return;
     }
+    ui->chart->setSeries(report.buckets);
     ui->reportSummary->setText(
         QString("На сегодня: %1 абонентов · %2 активных · %3 заблокированных · Долг: %4 ₽"
                 "\nЗа период: платежи %5 ₽ · начисления %6 ₽")
