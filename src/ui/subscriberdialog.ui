@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
   <class>SubscriberDialog</class>
   <widget class="QDialog" name="SubscriberDialog">
@@ -120,6 +120,9 @@
           </property>
           <property name="wordWrap">
             <bool>true</bool>
+          </property>
+          <property name="textFormat">
+            <enum>Qt::PlainText</enum>
           </property>
         </widget>
       </item>

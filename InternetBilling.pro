@@ -38,3 +38,5 @@ DISTFILES += docs/iteration-3.md
 
 SOURCES += src/database/demo.cpp
 HEADERS += src/database/demo.h
+
+RESOURCES += resources/resources.qrc

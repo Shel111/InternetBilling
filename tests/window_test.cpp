@@ -14,6 +14,12 @@ class WindowTest : public QObject
             auto *d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
             QVERIFY(d);
             fill(d);
+            if (QString(name) == "pay" || QString(name) == "charge")
+                QTimer::singleShot(0, d, [] {
+                    auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+                    QVERIFY(box);
+                    box->button(QMessageBox::Yes)->click();
+                });
             d->findChild<QPushButton *>("save")->click();
             accepted = d->result() == QDialog::Accepted;
             if (!accepted)

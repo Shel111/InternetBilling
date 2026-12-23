@@ -14,6 +14,10 @@ int main(int argc, char *argv[])
     QApplication app(argc, argv);
     app.setApplicationName("InternetBilling");
     app.setApplicationVersion("1.0.0");
+    app.setStyle("Fusion");
+    QFile theme(":/styles/app.qss");
+    if (theme.open(QIODevice::ReadOnly))
+        app.setStyleSheet(QString::fromUtf8(theme.readAll()));
     const bool demo = app.arguments().contains("--demo");
     try {
         const QDir dir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));

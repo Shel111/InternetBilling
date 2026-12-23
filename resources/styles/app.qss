@@ -1,0 +1,23 @@
+QWidget { font-family: "Segoe UI"; font-size: 10pt; color: #172e44; }
+QMainWindow, QDialog, QMessageBox { background: #f1f5f9; }
+QLabel#brand { font-size: 17pt; font-weight: 700; padding: 5px 8px; }
+QLabel#mode { color: #15695f; background: #daf2eb; border-radius: 6px; padding: 5px 9px; }
+QLabel#notice { color: #415e77; padding: 4px; }
+QLabel#error { color: #b62639; }
+QLabel#total, QLabel#balance { font-size: 14pt; font-weight: 600; }
+QTabWidget::pane { border: 1px solid #d5e0e9; border-radius: 6px; background: white; }
+QTabBar::tab { background: transparent; padding: 10px 12px; color: #47627b; border-bottom: 3px solid transparent; }
+QTabBar::tab:selected { color: #075d62; border-bottom-color: #07887e; font-weight: 600; }
+QTabBar::tab:hover { background: #e2edf2; }
+QLineEdit, QComboBox, QAbstractSpinBox { background: white; border: 1px solid #bdcfde; border-radius: 5px; padding: 5px 7px; min-height: 19px; selection-background-color: #167069; }
+QLineEdit:focus, QComboBox:focus, QAbstractSpinBox:focus { border-color: #008477; }
+QComboBox QAbstractItemView { background: #ffffff; selection-background-color: #c9ede9; selection-color: #143347; }
+QPushButton { background: #086c67; color: white; border: 1px solid #086c67; border-radius: 5px; padding: 7px 12px; font-weight: 600; }
+QPushButton:hover { background: #05554f; }
+QPushButton:pressed { background: #013f3c; }
+QPushButton#cancel, QPushButton#about, QPushButton#reset, QPushButton#archive, QPushButton#demo, QPushButton#subscriberEdit, QPushButton#tariffEdit { color: #214864; background: white; border: 1px solid #c1d1e0; }
+QPushButton#about:hover, QPushButton#demo:hover, QPushButton#archive:hover, QPushButton#subscriberEdit:hover, QPushButton#tariffEdit:hover { background: #e1efef; }
+QPushButton:disabled, QPushButton#archive:disabled, QPushButton#subscriberEdit:disabled, QPushButton#tariffEdit:disabled { background: #e3eaf0; color: #687e90; border-color: #e3eaf0; }
+QTableWidget { background: white; alternate-background-color: #f6f9fc; border: 1px solid #d9e3ed; border-radius: 5px; selection-background-color: #ccece9; selection-color: #173c44; }
+QHeaderView::section { border: none; background: #e9f0f6; padding: 8px; font-weight: 600; color: #3b536d; }
+QLabel#reportSummary { font-weight: 600; padding: 8px; background: #e6f4f1; border-radius: 6px; }

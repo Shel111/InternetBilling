@@ -10,6 +10,11 @@
 #include <QMessageBox>
 #include <QSignalBlocker>
 #include <exception>
+#include <QProcess>
+#include <QApplication>
+#include <QStyle>
+#include <QStandardPaths>
+#include <QDir>
 
 namespace {
 QString money(qint64 value)
@@ -22,12 +27,57 @@ QString unit(Kind kind)
     return TariffCalculator::forKind(kind).createStrategy()->unit();
 }
 
+class Cell final : public QTableWidgetItem {
+public:
+    using QTableWidgetItem::QTableWidgetItem;
+    bool operator<(const QTableWidgetItem &other) const override
+    {
+        const auto key = data(Qt::UserRole + 1);
+        if (key.isValid())
+            return key.toLongLong() < other.data(Qt::UserRole + 1).toLongLong();
+        return QString::localeAwareCompare(text(), other.text()) < 0;
+    }
+};
+
+int sourceRow(QTableWidget *table)
+{
+    const auto *cell = table->item(table->currentRow(), 0);
+    return cell ? cell->data(Qt::UserRole).toInt() : -1;
+}
+
+void finishTable(QTableWidget *table)
+{
+    table->setSortingEnabled(true);
+    table->resizeColumnsToContents();
+}
+
 void append(QTableWidget *table, const QStringList &values)
 {
     const int row = table->rowCount();
     table->insertRow(row);
-    for (int i = 0; i < values.size(); ++i)
-        table->setItem(row, i, new QTableWidgetItem(values[i]));
+    for (int i = 0; i < values.size(); ++i) {
+        const auto &text = values.at(i);
+        auto *cell = new Cell(text);
+        cell->setData(Qt::UserRole, row);
+        const auto heading = table->horizontalHeaderItem(i)->text();
+        if (heading.contains("₽") || heading.contains("Мбит")) {
+            const auto number = QLocale().toDouble(text);
+            cell->setData(Qt::UserRole + 1, qRound64(number * 100));
+            cell->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            if (number < 0)
+                cell->setForeground(QColor("#b2253e"));
+        } else if (heading == "Регистрация" || heading == "Дата и время") {
+            const auto format = heading == "Регистрация" ? "dd.MM.yyyy" : "dd.MM.yyyy HH:mm:ss";
+            cell->setData(Qt::UserRole + 1, QDateTime::fromString(text, format).toMSecsSinceEpoch());
+        } else if (heading == "Статус") {
+            cell->setForeground(QColor(text == "Заблокирован" ? "#b2253e"
+                                       : text == "Архив" ? "#606e83" : "#057064"));
+            QFont font = cell->font();
+            font.setBold(true);
+            cell->setFont(font);
+        }
+        table->setItem(row, i, cell);
+    }
 }
 
 template<class Form, class Save>
@@ -60,6 +110,32 @@ MainWindow::MainWindow(Storage &storage)
     : ui(std::make_unique<Ui::MainWindow>()), facade(storage)
 {
     ui->setupUi(this);
+    const bool demo = QCoreApplication::arguments().contains("--demo");
+    ui->mode->setText(demo ? "Демо · без сохранения" : "Локальная база");
+    ui->demo->setVisible(!demo);
+    ui->about->setIcon(style()->standardIcon(QStyle::SP_MessageBoxInformation));
+    ui->demo->setIcon(style()->standardIcon(QStyle::SP_MediaPlay));
+    ui->exportCsv->setIcon(style()->standardIcon(QStyle::SP_DialogSaveButton));
+    ui->reset->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
+    connect(ui->demo, &QPushButton::clicked, this, [this] {
+        if (!QProcess::startDetached(QCoreApplication::applicationFilePath(), {"--demo"}))
+            ui->notice->setText("Не удалось открыть демонстрационное окно.");
+    });
+    connect(ui->about, &QPushButton::clicked, this, [this, demo] {
+        const auto path = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+        QMessageBox::about(this, "О программе", QString("Интернет-биллинг 1.0.0 · Qt %1\\n"
+            "Абоненты, тарифы, регистрация платежей и начислений.\\n\\n%2")
+            .arg(qVersion(), demo ? QString("Демонстрационные данные хранятся в памяти.")
+                                : QDir::toNativeSeparators(path + "/billing.sqlite")));
+    });
+    for (auto *table : findChildren<QTableWidget *>()) {
+        table->setShowGrid(false);
+        table->verticalHeader()->setDefaultSectionSize(34);
+        table->horizontalHeader()->setSortIndicator(-1, Qt::AscendingOrder);
+        table->horizontalHeader()->setMinimumSectionSize(85);
+        table->setTextElideMode(Qt::ElideRight);
+        table->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+    }
     ui->batchMonth->setDate(QDate::currentDate());
     resetFilters();
     const auto today = QDate::currentDate();
@@ -111,6 +187,8 @@ void MainWindow::refresh()
     people = facade.subscribers();
     operations = facade.history();
     updateReport();
+    ui->tariffTable->setSortingEnabled(false);
+    ui->subscriberTable->setSortingEnabled(false);
     ui->tariffTable->setRowCount(0);
     ui->subscriberTable->setRowCount(0);
     QHash<int, QString> names;
@@ -140,10 +218,10 @@ void MainWindow::refresh()
     ui->filterAccount->addItem("Все абоненты");
     fillPeople(ui->filterAccount, people, -1);
     ui->filterAccount->setCurrentIndex(qMax(0, ui->filterAccount->findData(selected)));
-    filterPeople();
     showHistory();
     for (auto *table : {ui->subscriberTable, ui->tariffTable})
-        table->resizeColumnsToContents();
+        finishTable(table);
+    filterPeople();
     ui->notice->setText(plans.isEmpty() ? "Сначала создайте тариф на вкладке «Тарифы»."
                                         : QString("Абонентов: %1 · Тарифов: %2").arg(people.size()).arg(plans.size()));
 }
@@ -152,7 +230,7 @@ void MainWindow::filterPeople()
 {
     const auto term = ui->search->text().trimmed();
     for (int i = 0; i < people.size(); ++i) {
-        const auto &s = people.at(i);
+        const auto &s = people.at(ui->subscriberTable->item(i, 0)->data(Qt::UserRole).toInt());
         ui->subscriberTable->setRowHidden(i, !s.account.contains(term, Qt::CaseInsensitive)
                                          && !s.fullName.contains(term, Qt::CaseInsensitive));
     }
@@ -161,7 +239,7 @@ void MainWindow::filterPeople()
 
 void MainWindow::editTariff(bool editing)
 {
-    const int i = ui->tariffTable->currentRow();
+    const int i = sourceRow(ui->tariffTable);
     if (editing && i < 0) {
         ui->notice->setText("Выберите тариф в таблице.");
         return;
@@ -192,12 +270,16 @@ void MainWindow::editTariff(bool editing)
 
 void MainWindow::toggleArchive()
 {
-    const int i = ui->tariffTable->currentRow();
+    const int i = sourceRow(ui->tariffTable);
     if (i < 0) {
         ui->notice->setText("Выберите тариф в таблице.");
         return;
     }
     auto t = plans.at(i);
+    if (!t.archived && QMessageBox::question(this, "Архив тарифа",
+        "Перенести тариф «" + t.name + "» в архив? Действующие подключения сохранятся.",
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+        return;
     perform([&] {
         t.archived = !t.archived;
         facade.saveTariff(t);
@@ -208,7 +290,7 @@ void MainWindow::toggleArchive()
 
 void MainWindow::editSubscriber(bool editing)
 {
-    const int i = ui->subscriberTable->currentRow();
+    const int i = sourceRow(ui->subscriberTable);
     if (editing && i < 0) {
         ui->notice->setText("Выберите абонента в таблице.");
         return;
@@ -246,7 +328,7 @@ void MainWindow::pay()
     QDialog dialog(this);
     Ui::PaymentDialog f;
     f.setupUi(&dialog);
-    fillPeople(f.person, people, ui->subscriberTable->currentRow());
+    fillPeople(f.person, people, sourceRow(ui->subscriberTable));
     auto update = [&] {
         f.balance->setText(money(people.at(f.person->currentIndex()).balanceKopecks) + " ₽");
     };
@@ -254,6 +336,11 @@ void MainWindow::pay()
     update();
     perform([&] {
         return submit(dialog, f, [&] {
+            if (f.amount->value() > 0 && QMessageBox::question(&dialog, "Подтверждение платежа",
+                "Зачислить " + money(qRound64(f.amount->value() * 100)) + " ₽ на счёт "
+                + f.person->currentData().toString() + "?", QMessageBox::Yes | QMessageBox::No,
+                QMessageBox::No) != QMessageBox::Yes)
+                throw std::runtime_error("Платёж не проведён.");
             facade.pay(f.person->currentData().toString(),
                                       qRound64(f.amount->value() * 100), f.method->currentText());
         }) ? QString("Платёж зачислен.") : QString();
@@ -266,7 +353,7 @@ void MainWindow::charge()
     Ui::ChargeDialog f;
     f.setupUi(&dialog);
     f.month->setDate(QDate::currentDate());
-    fillPeople(f.person, people, ui->subscriberTable->currentRow());
+    fillPeople(f.person, people, sourceRow(ui->subscriberTable));
     Tariff current{};
     auto preview = [&] {
         const auto total = BillingService::calculate(current, qRound(f.usage->value() * 100));
@@ -291,6 +378,11 @@ void MainWindow::charge()
     update();
     perform([&] {
         return submit(dialog, f, [&] {
+            if (QMessageBox::question(&dialog, "Подтверждение начисления",
+                "Списать " + f.total->text() + " со счёта " + f.person->currentData().toString()
+                + " за " + f.month->date().toString("MM.yyyy") + "?",
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+                throw std::runtime_error("Начисление отменено.");
             facade.charge({f.person->currentData().toString(), f.month->date(),
                                           qRound(f.usage->value() * 100)}, current);
         }) ? QString("Начисление проведено.") : QString();
@@ -320,8 +412,12 @@ void MainWindow::resetFilters()
 
 void MainWindow::showHistory()
 {
-    for (auto *table : {ui->historyTable, ui->paymentsTable, ui->chargesTable})
+    for (auto *table : {ui->historyTable, ui->paymentsTable, ui->chargesTable}) {
+        table->setSortingEnabled(false);
         table->setRowCount(0);
+    }
+    const bool invalidDates = ui->fromDate->date() > ui->toDate->date();
+    ui->fromLabel->setText(invalidDates ? "Проверьте даты · с" : "С");
     const auto account = ui->filterAccount->currentData().toString();
     const int kind = ui->filterKind->currentIndex();
     for (const auto &op : operations) {
@@ -338,11 +434,12 @@ void MainWindow::showHistory()
         append(ui->historyTable, row);
     }
     for (auto *table : {ui->historyTable, ui->paymentsTable, ui->chargesTable})
-        table->resizeColumnsToContents();
+        finishTable(table);
 }
 
 void MainWindow::updateReport()
 {
+    ui->reportTable->setSortingEnabled(false);
     ui->reportTable->setRowCount(0);
     ui->exportCsv->setEnabled(false);
     try {
@@ -359,7 +456,7 @@ void MainWindow::updateReport()
     for (const auto &r : report.rows)
         append(ui->reportTable, {r.account, r.name, money(r.paid), money(r.charged),
             money(r.balance), ServiceState::forBalance(r.balance).title()});
-    ui->reportTable->resizeColumnsToContents();
+    finishTable(ui->reportTable);
     ui->exportCsv->setEnabled(!report.rows.isEmpty());
 }
 

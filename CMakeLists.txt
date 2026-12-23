@@ -7,6 +7,7 @@ if(MSVC)
 endif()
 find_package(Qt6 REQUIRED COMPONENTS Widgets Sql)
 qt_standard_project_setup()
+set(CMAKE_AUTORCC ON)
 add_library(storage STATIC src/database/demo.cpp src/database/demo.h
     src/database/storage.cpp
     src/database/storage.h
@@ -34,7 +35,7 @@ add_library(billing_ui STATIC
     src/ui/tariffdialog.ui)
 target_include_directories(billing_ui PUBLIC src/ui)
 target_link_libraries(billing_ui PUBLIC Qt6::Widgets storage)
-qt_add_executable(InternetBilling WIN32 src/main.cpp)
+qt_add_executable(InternetBilling WIN32 src/main.cpp resources/resources.qrc)
 target_link_libraries(InternetBilling PRIVATE billing_ui)
 
 include(CTest)
