@@ -33,8 +33,17 @@ int main(int argc, char *argv[])
             loadDemo(db);
         MainWindow window(storage);
         window.show();
+        if (demo && app.arguments().contains("--smoke-test")) {
+            QTimer::singleShot(100, &app, [&] {
+                const bool ready = window.isVisible() && storage.subscribers().size() == 24
+                    && storage.history().size() == 48 && theme.isOpen();
+                app.exit(ready ? 0 : 2);
+            });
+        }
         return app.exec();
     } catch (const std::exception &e) {
+        if (app.arguments().contains("--smoke-test"))
+            return 3;
         QMessageBox::critical(nullptr, "Ошибка запуска", QString::fromUtf8(e.what()));
         return 1;
     }

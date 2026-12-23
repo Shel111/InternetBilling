@@ -1,4 +1,5 @@
 #include <QtWidgets>
+#include "demo.h"
 #include "mainwindow.h"
 #include <QtTest>
 
@@ -30,6 +31,66 @@ class WindowTest : public QObject
     }
 
 private slots:
+    void sortedAccountsAndDemo()
+    {
+        auto db = QSqlDatabase::addDatabase("QSQLITE", "demo-ui");
+        db.setDatabaseName(":memory:");
+        QVERIFY(db.open());
+        Storage storage(db);
+        storage.initialize();
+        loadDemo(db);
+        if (qEnvironmentVariableIsSet("BILLING_SCREEN_DIR")) {
+            QFile theme(":/styles/app.qss");
+            QVERIFY(theme.open(QIODevice::ReadOnly));
+            qApp->setStyle("Fusion");
+            qApp->setStyleSheet(QString::fromUtf8(theme.readAll()));
+        }
+        MainWindow w(storage);
+        w.resize(1120, 675);
+        w.show();
+        auto *table = w.findChild<QTableWidget *>("subscriberTable");
+        QCOMPARE(table->rowCount(), 24);
+        table->sortItems(0, Qt::DescendingOrder);
+        QCOMPARE(table->item(0,0)->text(), "10024");
+        table->selectRow(0);
+        open(w, "subscriberEdit", [](QDialog *d) {
+            QCOMPARE(d->findChild<QLineEdit *>("account")->text(), "10024");
+            d->findChild<QLineEdit *>("phone")->setText("321");
+        });
+        QCOMPARE(storage.subscribers().last().phone, "321");
+        QVERIFY(storage.subscribers().first().phone.isEmpty());
+        auto *search = w.findChild<QLineEdit *>("search");
+        search->setText("10024");
+        QVERIFY(!table->isRowHidden(0));
+        QVERIFY(table->isRowHidden(1));
+        search->clear();
+        table->selectRow(0);
+        auto *tabs = w.findChild<QTabWidget *>("tabs");
+        tabs->setCurrentIndex(2);
+        const auto before = storage.subscribers().last().balanceKopecks;
+        open(w, "pay", [](QDialog *d) {
+            QCOMPARE(d->findChild<QComboBox *>("person")->currentData().toString(), "10024");
+            d->findChild<QDoubleSpinBox *>("amount")->setValue(5);
+        });
+        QCOMPARE(storage.subscribers().last().balanceKopecks, before+500);
+        tabs->setCurrentIndex(5);
+        auto *dist = w.findChild<QTableWidget *>("distribution");
+        QCOMPARE(dist->rowCount(), 4);
+        int total = 0;
+        for (int i=0; i<dist->rowCount(); ++i)
+            total += dist->item(i,1)->text().toInt();
+        QCOMPARE(total,24);
+        QVERIFY(!w.grab().isNull());
+        if (qEnvironmentVariableIsSet("BILLING_SCREEN_DIR")) {
+            for (int i=0; i<tabs->count(); ++i) {
+                tabs->setCurrentIndex(i);
+                QApplication::processEvents();
+                const auto dir = QDir(qEnvironmentVariable("BILLING_SCREEN_DIR"));
+                QVERIFY(w.grab().save(dir.filePath(QString("tab%1.png").arg(i))));
+            }
+        }
+    }
+
     void registrationAndBilling()
     {
         auto db = QSqlDatabase::addDatabase("QSQLITE");

@@ -49,6 +49,11 @@ void finishTable(QTableWidget *table)
 {
     table->setSortingEnabled(true);
     table->resizeColumnsToContents();
+    for (int i = 0; i < table->columnCount(); ++i) {
+        const auto text = table->horizontalHeaderItem(i)->text();
+        const int minimum = table->horizontalHeader()->fontMetrics().horizontalAdvance(text) + 42;
+        table->setColumnWidth(i, qMax(minimum, qMin(380, table->columnWidth(i) + 8)));
+    }
 }
 
 void append(QTableWidget *table, const QStringList &values)
@@ -59,6 +64,7 @@ void append(QTableWidget *table, const QStringList &values)
         const auto &text = values.at(i);
         auto *cell = new Cell(text);
         cell->setData(Qt::UserRole, row);
+        cell->setToolTip(text.toHtmlEscaped());
         const auto heading = table->horizontalHeaderItem(i)->text();
         if (heading.contains("₽") || heading.contains("Мбит") || heading == "Абонентов") {
             const auto number = QLocale().toDouble(text);
@@ -129,13 +135,17 @@ MainWindow::MainWindow(Storage &storage)
                                 : QDir::toNativeSeparators(path + "/billing.sqlite")));
     });
     for (auto *table : findChildren<QTableWidget *>()) {
+        table->setWordWrap(false);
         table->setShowGrid(false);
         table->verticalHeader()->setDefaultSectionSize(34);
         table->horizontalHeader()->setSortIndicator(-1, Qt::AscendingOrder);
-        table->horizontalHeader()->setMinimumSectionSize(85);
+        table->horizontalHeader()->setMinimumSectionSize(64);
         table->setTextElideMode(Qt::ElideRight);
         table->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
     }
+    for (auto *date : findChildren<QDateEdit *>())
+        if (date != ui->batchMonth)
+            date->setDisplayFormat("dd.MM.yyyy");
     ui->batchMonth->setDate(QDate::currentDate());
     resetFilters();
     const auto today = QDate::currentDate();

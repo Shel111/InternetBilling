@@ -175,6 +175,11 @@ private slots:
         const QDate from(2026,3,1), to(2026,3,31);
         auto report = Report::build(people, ops, from, to);
         QCOMPARE(report.paid, 200LL);
+        QVERIFY(report.buckets.size() <= 14);
+        QCOMPARE(report.buckets.first().paid, 200LL);
+        QCOMPARE(report.buckets.last().charged, 250LL);
+        QCOMPARE(report.buckets.last().last, to);
+        QCOMPARE(Report::build(people, ops, to, to).buckets.size(), 1);
         QCOMPARE(report.charged, 250LL);
         QCOMPARE(report.debt, 50LL);
         QCOMPARE(report.blocked, 1);
