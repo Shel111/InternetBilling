@@ -1,3 +1,4 @@
+#include "demo.h"
 #include "state.h"
 #include "facade.h"
 #include "pricing.h"
@@ -185,6 +186,23 @@ private slots:
         const auto text = QString::fromUtf8(csv.readAll());
         QVERIFY(text.contains("\"Анна; \"\"А\"\"\";2,00;2,50;-0,50;Заблокирован"));
         QVERIFY(text.contains("\"'=1+1\""));
+    }
+
+    void isolatedDemo()
+    {
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, loadDemo(db));
+        QVERIFY(Storage(db).tariffs().isEmpty());
+        auto sample = QSqlDatabase::addDatabase("QSQLITE", "demo");
+        sample.setDatabaseName(":memory:");
+        QVERIFY(sample.open());
+        Storage s(sample);
+        s.initialize();
+        loadDemo(sample);
+        QCOMPARE(s.subscribers().size(), 24);
+        QCOMPARE(s.tariffs().size(), 4);
+        QCOMPARE(s.history().size(), 48);
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, loadDemo(sample));
+        QVERIFY(Storage(db).subscribers().isEmpty());
     }
 
     void rollback()

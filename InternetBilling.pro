@@ -35,3 +35,6 @@ DISTFILES += docs/iteration-1.md \
 DISTFILES += docs/iteration-2.md docs/use-cases-2.puml
 
 DISTFILES += docs/iteration-3.md
+
+SOURCES += src/database/demo.cpp
+HEADERS += src/database/demo.h

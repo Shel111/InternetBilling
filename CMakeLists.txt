@@ -7,7 +7,7 @@ if(MSVC)
 endif()
 find_package(Qt6 REQUIRED COMPONENTS Widgets Sql)
 qt_standard_project_setup()
-add_library(storage STATIC
+add_library(storage STATIC src/database/demo.cpp src/database/demo.h
     src/database/storage.cpp
     src/database/storage.h
     src/domain/domain.h
