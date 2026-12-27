@@ -4,19 +4,19 @@
 namespace {
 class MonthlyPricing final : public PricingStrategy {
 public:
-    QString unit() const override { return "мес."; }
+    std::string unit() const override { return "мес."; }
     int quantity(int) const override { return 100; }
 };
 
 class HourlyPricing final : public PricingStrategy {
 public:
-    QString unit() const override { return "ч"; }
+    std::string unit() const override { return "ч"; }
     int quantity(int entered) const override { return entered; }
 };
 
 class TrafficPricing final : public PricingStrategy {
 public:
-    QString unit() const override { return "ГБ"; }
+    std::string unit() const override { return "ГБ"; }
     int quantity(int entered) const override { return entered; }
 };
 
@@ -31,7 +31,7 @@ public:
 
 }
 
-qint64 PricingStrategy::amount(qint64 rate, int entered) const
+std::int64_t PricingStrategy::amount(std::int64_t rate, int entered) const
 {
     const int units = quantity(entered);
     if (rate < 0 || rate > 99999999 || units < 0 || units > 99999999)
@@ -52,7 +52,7 @@ const TariffCalculator &TariffCalculator::forKind(Kind kind)
     throw std::invalid_argument("Неизвестный тип тарифа.");
 }
 
-qint64 TariffCalculator::calculate(qint64 rate, int entered) const
+std::int64_t TariffCalculator::calculate(std::int64_t rate, int entered) const
 {
     return createStrategy()->amount(rate, entered);
 }

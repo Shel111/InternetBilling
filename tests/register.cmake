@@ -1,0 +1,5 @@
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/tests/tests.cpp" cases REGEX "^CASE\\(")
+foreach(line IN LISTS cases)
+    string(REGEX MATCH "^CASE\\(([a-zA-Z0-9_]+)\\)" found "${line}")
+    add_test(NAME "${CMAKE_MATCH_1}" COMMAND BillingTests "${CMAKE_MATCH_1}")
+endforeach()

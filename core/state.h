@@ -1,10 +1,10 @@
 #pragma once
-#include <QString>
+#include <string>
 
 class ServiceState {
 public:
     virtual ~ServiceState() = default;
-    virtual QString title() const = 0;
+    virtual std::string title() const = 0;
     virtual bool allowsCharge() const = 0;
-    static const ServiceState &forBalance(qint64 balance);
+    static const ServiceState &forBalance(std::int64_t balance);
 };
