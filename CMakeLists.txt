@@ -20,3 +20,8 @@ if(BUILD_TESTING)
     target_link_libraries(BillingTests PRIVATE BillingSQLite SQLite)
     include(tests/register.cmake)
 endif()
+
+if(BUILD_QT_GUI)
+    add_subdirectory(gui/qt)
+endif()
+
