@@ -4,13 +4,18 @@
 #include <QMainWindow>
 #include <memory>
 
-namespace Ui { class MainWindow; }
+namespace Ui
+{
+class MainWindow;
+}
 
-class MainWindow : public QMainWindow {
-public:
-    explicit MainWindow(IStorage &storage);
+class MainWindow : public QMainWindow
+{
+  public:
+    explicit MainWindow(IStorage& storage);
     ~MainWindow() override;
-private:
+
+  private:
     std::unique_ptr<Ui::MainWindow> ui;
     BillingFacade facade;
     Report report;
@@ -29,5 +34,5 @@ private:
     void pay();
     void charge();
     void batch();
-    void perform(const std::function<QString()> &action);
+    void perform(const std::function<QString()>& action);
 };

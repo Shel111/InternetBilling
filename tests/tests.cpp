@@ -236,3 +236,10 @@ CASE(usage_snapshot) {
     tmp.sql("CREATE TEMP TABLE verify(ok INT NOT NULL CHECK(ok=1));"
             "INSERT INTO verify SELECT count(*) FROM usage_records WHERE rate=1250 AND hundredths=275 AND kind=1");
 }
+CASE(normalized_name) {
+    Fixture f;
+    auto s=f.person();
+    s.fullName="  О'Нил    Анна  ";
+    f.app.saveSubscriber(s,true);
+    CHECK(f.person().fullName=="О'Нил Анна");
+}

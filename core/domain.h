@@ -6,9 +6,15 @@
 
 using Date = std::chrono::year_month_day;
 
-enum class Kind { Monthly, Hour, Traffic };
+enum class Kind
+{
+    Monthly,
+    Hour,
+    Traffic
+};
 
-struct Tariff {
+struct Tariff
+{
     int id{};
     std::string name;
     int speedMbps{};
@@ -17,7 +23,8 @@ struct Tariff {
     bool archived = false;
 };
 
-struct Subscriber {
+struct Subscriber
+{
     std::string account;
     std::string fullName;
     int tariffId{};
@@ -26,13 +33,15 @@ struct Subscriber {
     Date registered{};
 };
 
-struct Operation {
+struct Operation
+{
     std::string account, created, period, detail;
-    std::int64_t amount, balanceAfter;
+    std::int64_t amount{}, balanceAfter{};
 };
 
-struct UsageRecord {
+struct UsageRecord
+{
     std::string account;
     Date month;
-    int hundredths;
+    int hundredths{};
 };

@@ -6,3 +6,5 @@ CMakeUserPresets.json
 *.sqlite*
 *.db
 .vs/
+**/bin/
+**/obj/

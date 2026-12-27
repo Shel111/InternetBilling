@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.21)
 project(InternetBilling VERSION 2.0.0 LANGUAGES CXX C)
+if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -8,6 +11,7 @@ if(MSVC)
     add_compile_options(/utf-8)
 endif()
 include(CTest)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS tests/tests.cpp)
 add_library(BillingCore STATIC core/pricing.cpp core/state.cpp core/services.cpp core/facade.cpp core/report.cpp)
 target_include_directories(BillingCore PUBLIC core)
 add_library(SQLite STATIC vendor/sqlite/sqlite3.c)
@@ -34,4 +38,14 @@ if(BUILD_TESTING)
     add_executable(BridgeTests tests/bridge.cpp)
     target_link_libraries(BridgeTests PRIVATE BillingNative BillingSQLite)
     add_test(NAME shared_database COMMAND BridgeTests)
+endif()
+
+option(BUILD_WINFORMS "Build .NET 9 Windows Forms client (Windows x64)" OFF)
+if(BUILD_WINFORMS)
+    find_program(DOTNET_EXE dotnet REQUIRED)
+    add_custom_target(InternetBillingWinForms ALL
+        COMMAND "${DOTNET_EXE}" build "${CMAKE_CURRENT_SOURCE_DIR}/gui/winforms/InternetBilling.csproj"
+            -c "$<CONFIG>" "-p:BillingDll=$<TARGET_FILE:BillingNative>"
+            -o "${CMAKE_CURRENT_BINARY_DIR}/winforms"
+        DEPENDS BillingNative VERBATIM)
 endif()
