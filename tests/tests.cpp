@@ -106,3 +106,133 @@ CASE(csv_escaping) {
     CHECK(text.find("\"'=1+1\";2,00;2,50;-0,50")!=std::string::npos);
     CHECK(text.find("\"Анна; \"\"А\"\"\"")!=std::string::npos);
 }
+#include "facade.h"
+#include "sqlite_storage.h"
+#include "sqlite3.h"
+
+struct Fixture {
+    SQLiteStorage store;
+    BillingFacade app{store};
+    Tariff plan;
+    Fixture(Kind kind=Kind::Monthly,std::int64_t rate=500,std::string path=":memory:"):store(path) {
+        app.saveTariff({0,"Дом",100,rate,kind});
+        plan=app.tariffs().front();
+        app.saveSubscriber({"001","О'Нил Анна",plan.id},false);
+    }
+    Subscriber person() { return app.subscribers().front(); }
+    void charge(Date date=jan,int amount=100) { app.charge({"001",date,amount},plan); }
+    void pay(std::int64_t n=500) { app.pay("001",n,"Карта"); }
+};
+CASE(empty_database) { SQLiteStorage s(":memory:"); CHECK(s.history().empty() && s.tariffs().empty() && s.subscribers().empty()); }
+CASE(empty_path) { rejects<std::invalid_argument>([]{SQLiteStorage s("");}); }
+CASE(blank_plan) { Fixture f; rejects<std::invalid_argument>([&]{f.app.saveTariff({0," ",1,0});}); }
+CASE(zero_speed) { Fixture f; rejects<std::invalid_argument>([&]{f.app.saveTariff({0,"A",0,0});}); }
+CASE(bad_kind) { Fixture f; rejects<std::invalid_argument>([&]{f.app.saveTariff({0,"A",10,0,Kind(9)});}); }
+CASE(duplicate_name) { Fixture f; rejects<std::runtime_error>([&]{f.app.saveTariff({0," Дом ",1,20});}); }
+CASE(rate_change) { Fixture f; f.plan.rateKopecks=123; f.app.saveTariff(f.plan); f.charge(); CHECK(f.person().balanceKopecks==-123); }
+CASE(invalid_update) { Fixture f; f.plan.rateKopecks=-1; rejects<std::invalid_argument>([&]{f.app.saveTariff(f.plan);}); }
+CASE(missing_plan_edit) { Fixture f; f.plan.id=99; rejects<std::runtime_error>([&]{f.app.saveTariff(f.plan);}); }
+CASE(empty_name) { Fixture f; rejects<std::invalid_argument>([&]{f.app.saveSubscriber({"2"," ",1},false);}); }
+CASE(empty_account) { Fixture f; rejects<std::invalid_argument>([&]{f.app.saveSubscriber({" ","А",1},false);}); }
+CASE(unknown_plan_fk) { Fixture f; rejects<std::runtime_error>([&]{f.app.saveSubscriber({"2","А",99},false);}); }
+CASE(duplicate_account) { Fixture f; rejects<std::runtime_error>([&]{f.app.saveSubscriber({"001","Б",1},false);}); CHECK(f.app.subscribers().size()==1); }
+CASE(cyrillic_quotes) { Fixture f; CHECK(f.person().fullName=="О'Нил Анна"); }
+CASE(leading_zeroes) { Fixture f; f.app.saveSubscriber({"1","А",1},false); CHECK(f.app.subscribers().size()==2); }
+CASE(registration_date) { Fixture f; CHECK(f.person().registered.ok()); }
+CASE(stale_card_balance) { Fixture f; auto s=f.person(); f.pay(); s.phone="321"; f.app.saveSubscriber(s,true); CHECK(f.person().balanceKopecks==500 && f.person().phone=="321"); }
+CASE(archive_blocks_new) { Fixture f; f.plan.archived=true; f.app.saveTariff(f.plan); rejects<std::runtime_error>([&]{f.app.saveSubscriber({"2","Иван",1},false);}); }
+CASE(archive_keeps_old) { Fixture f; f.plan.archived=true; f.app.saveTariff(f.plan); f.app.saveSubscriber(f.person(),true); f.charge(); CHECK(f.person().balanceKopecks==-500); }
+CASE(unarchive) { Fixture f; f.plan.archived=true; f.app.saveTariff(f.plan); f.plan.archived=false; f.app.saveTariff(f.plan); f.app.saveSubscriber({"2","Иван",1},false); CHECK(f.app.subscribers().size()==2); }
+CASE(payment_zero) { Fixture f; rejects<std::invalid_argument>([&]{f.pay(0);}); }
+CASE(payment_negative) { Fixture f; rejects<std::invalid_argument>([&]{f.pay(-1);}); }
+CASE(payment_max) { Fixture f; f.pay(99999999); CHECK(f.person().balanceKopecks==99999999); }
+CASE(payment_excess) { Fixture f; rejects<std::invalid_argument>([&]{f.pay(100000000);}); }
+CASE(payment_blank_method) { Fixture f; rejects<std::invalid_argument>([&]{f.app.pay("001",100," ");}); }
+CASE(payment_unknown_account) { Fixture f; rejects<std::invalid_argument>([&]{f.app.pay("99",1,"Карта");}); CHECK(f.app.history().empty()); }
+CASE(two_payments) { Fixture f; f.pay(); f.pay(); CHECK(f.app.history().size()==2 && f.person().balanceKopecks==1000); }
+CASE(payment_details) { Fixture f; f.pay(); auto o=f.app.history().front(); CHECK(o.period.empty() && o.detail=="Карта" && o.amount==500); }
+CASE(invalid_month) { Fixture f; rejects<std::invalid_argument>([&]{f.charge(2026y/2/30);}); }
+CASE(hours_ledger) { Fixture f(Kind::Hour,1250); f.pay(10000); f.charge(jan,275); CHECK(f.person().balanceKopecks==6562 && f.app.history().front().amount==-3438); }
+CASE(traffic_ledger) { Fixture f(Kind::Traffic,320); f.charge(jan,125); CHECK(f.app.history().front().balanceAfter==-400); }
+CASE(free_closes_period) { Fixture f(Kind::Traffic); f.charge(jan,0); CHECK(f.app.history().front().period=="2026-01"); rejects<std::runtime_error>([&]{f.charge();}); }
+CASE(duplicate_month) { Fixture f; f.pay(2000); f.charge(); rejects<std::runtime_error>([&]{f.charge(2026y/1/31);}); CHECK(f.person().balanceKopecks==1500); }
+CASE(year_matters) { Fixture f; f.pay(); f.charge(); f.charge(2027y/1/1); CHECK(f.person().balanceKopecks==-500); }
+CASE(debt_stops_charge) { Fixture f; f.charge(); f.pay(499); rejects<std::runtime_error>([&]{f.charge(feb);}); }
+CASE(debt_cleared) { Fixture f; f.charge(); f.pay(); f.charge(feb); CHECK(f.app.history().size()==3); }
+CASE(stale_price) { Fixture f; auto p=f.plan; ++p.rateKopecks; f.app.saveTariff(p); rejects<std::runtime_error>([&]{f.charge();}); CHECK(f.app.history().empty()); }
+CASE(stale_name) { Fixture f; auto p=f.plan; p.name="Новый"; f.app.saveTariff(p); rejects<std::runtime_error>([&]{f.charge();}); }
+CASE(plan_switch_duplicate) {
+    Fixture f; f.pay(); f.charge();
+    f.app.saveTariff({0,"Новый",100,100,Kind::Hour});
+    auto s=f.person(); s.tariffId=2; f.app.saveSubscriber(s,true);
+    rejects<std::runtime_error>([&]{f.app.charge({"001",jan,150},f.app.tariffs().back());});
+}
+CASE(batch_skips_variable) { Fixture f(Kind::Hour); CHECK(f.app.chargeMonthly(jan)==0); }
+CASE(batch_skips_debt) { Fixture f; f.charge(); CHECK(f.app.chargeMonthly(feb)==0); }
+CASE(batch_invalid) { Fixture f; rejects<std::invalid_argument>([&]{f.app.chargeMonthly(Date{});}); }
+CASE(batch_repeat) { Fixture f; f.pay(5000); CHECK(f.app.chargeMonthly(jan)==1); CHECK(f.app.chargeMonthly(jan)==0); }
+CASE(observer_batch_once) {
+    Fixture f; f.app.saveSubscriber({"002","Б",1},false);
+    int n=0; f.app.subscribe([&]{++n;});
+    CHECK(f.app.chargeMonthly(jan)==2); CHECK(f.app.chargeMonthly(jan)==0); CHECK(n==1);
+}
+CASE(observer_unsubscribe) { Fixture f; int n=0; auto token=f.app.subscribe([&]{++n;}); f.pay(); f.app.unsubscribe(token); f.pay(); CHECK(n==1); }
+CASE(observer_failure) { Fixture f; int n=0; f.app.subscribe([&]{++n;}); rejects<std::invalid_argument>([&]{f.pay(-1);}); CHECK(n==0); }
+CASE(observer_exception) { Fixture f; int n=0; f.app.subscribe([]{throw 1;}); f.app.subscribe([&]{++n;}); f.pay(); CHECK(n==1 && f.person().balanceKopecks==500); }
+
+struct TempDatabase {
+    std::string name="billing-test-"+std::to_string(steady_clock::now().time_since_epoch().count())+".sqlite";
+    ~TempDatabase() { std::error_code ec; std::filesystem::remove(name,ec); }
+    void sql(const char* query) {
+        sqlite3* db=nullptr;
+        CHECK(sqlite3_open(name.c_str(),&db)==SQLITE_OK);
+        auto rc=sqlite3_exec(db,query,nullptr,nullptr,nullptr);
+        sqlite3_close(db);
+        CHECK(rc==SQLITE_OK);
+    }
+};
+CASE(persistence) {
+    TempDatabase tmp;
+    { Fixture f(Kind::Monthly,500,tmp.name); f.pay(12345); }
+    SQLiteStorage reopened(tmp.name);
+    CHECK(reopened.subscribers().front().balanceKopecks==12345);
+    CHECK(reopened.history().front().account=="001");
+}
+CASE(legacy_migration) {
+    TempDatabase tmp;
+    tmp.sql("CREATE TABLE tariffs(id INTEGER PRIMARY KEY,name TEXT UNIQUE,speed INTEGER,fee INTEGER);"
+            "CREATE TABLE subscribers(account TEXT PRIMARY KEY,full_name TEXT,tariff_id INTEGER,balance INTEGER);"
+            "INSERT INTO tariffs VALUES(1,'Дом',100,55555);INSERT INTO subscribers VALUES('001','Анна',1,2300);");
+    SQLiteStorage s(tmp.name);
+    CHECK(s.tariffs().front().kind==Kind::Monthly && s.subscribers().front().balanceKopecks==2300);
+    CHECK(!s.subscribers().front().registered.ok());
+}
+CASE(newer_schema_refused) {
+    TempDatabase tmp; tmp.sql("PRAGMA user_version=9");
+    rejects<std::runtime_error>([&]{SQLiteStorage s(tmp.name);});
+}
+CASE(rollback) {
+    TempDatabase tmp; Fixture f(Kind::Monthly,500,tmp.name);
+    tmp.sql("CREATE TRIGGER fail BEFORE INSERT ON usage_records BEGIN SELECT RAISE(ABORT,'test'); END");
+    rejects<std::runtime_error>([&]{f.charge();});
+    CHECK(f.person().balanceKopecks==0 && f.app.history().empty());
+    tmp.sql("DROP TRIGGER fail"); f.charge(); CHECK(f.person().balanceKopecks==-500);
+}
+CASE(batch_rollback) {
+    TempDatabase tmp; Fixture f(Kind::Monthly,500,tmp.name);
+    f.app.saveSubscriber({"002","Б",1},false);
+    tmp.sql("CREATE TRIGGER fail BEFORE INSERT ON operations WHEN NEW.account='002' BEGIN SELECT RAISE(ABORT,'test'); END");
+    rejects<std::runtime_error>([&]{f.app.chargeMonthly(jan);});
+    CHECK(f.person().balanceKopecks==0 && f.app.history().empty());
+}
+CASE(balance_limit) {
+    TempDatabase tmp; Fixture f(Kind::Monthly,500,tmp.name);
+    tmp.sql("UPDATE subscribers SET balance=900000000000000");
+    rejects<std::overflow_error>([&]{f.pay(1);}); CHECK(f.app.history().empty());
+}
+CASE(usage_snapshot) {
+    TempDatabase tmp; Fixture f(Kind::Hour,1250,tmp.name);
+    f.charge(jan,275); f.plan.rateKopecks=900; f.app.saveTariff(f.plan);
+    tmp.sql("CREATE TEMP TABLE verify(ok INT NOT NULL CHECK(ok=1));"
+            "INSERT INTO verify SELECT count(*) FROM usage_records WHERE rate=1250 AND hundredths=275 AND kind=1");
+}
