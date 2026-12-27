@@ -1,0 +1,26 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam ClassBackgroundColor #F0F6F8
+skinparam ClassBorderColor #19556B
+skinparam ArrowColor #126B68
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+title 11   /   Границы компонентов после рефакторинга
+[gui/qt] --> [Qt Widgets]
+[gui/qt] --> [core]
+[gui/qt] --> [sqlite]
+[gui/winforms] --> [interop] : P/Invoke
+[gui/winforms] --> [.NET WinForms]
+[interop] --> [core]
+[interop] --> [sqlite]
+[sqlite] --> [core] : IStorage
+[sqlite] --> [SQLite C API]
+[core] --> [C++20 STL]
+[tests] --> [core]
+[tests] --> [sqlite]
+[tests] --> [interop]
+[tests] --> [SQLite C API] : фикстуры
+@enduml

@@ -1,0 +1,190 @@
+<!DOCTYPE html><html lang="ru"><meta charset="utf-8"><title>InternetBilling • Рефакторинг</title><style>body{font:17px/1.53 'Segoe UI',sans-serif;color:#193748;background:#f4f7f8;margin:auto;max-width:1120px;padding:2vw}h1{font-size:2.2em;line-height:1.15}h2{font-size:1.5em;margin:0 0 16px}article,header{padding:3%;background:white;border:1px solid #d5e0e5;margin:1.2em 0;border-radius:12px}a,b{color:#10665e}nav a{display:inline-block;margin:4px 15px 4px 0}img{display:block;width:100%;max-height:640px;object-fit:contain}pre{padding:16px;background:#102e40;color:#ecf5f8;overflow:auto;line-height:1.5;font-size:14px}td,th{padding:9px;text-align:left;border-bottom:1px solid #dde7e8}th{background:#e5f1f1}table{width:100%;border-collapse:collapse;font-size:.92em}details{margin:12px 0}summary{cursor:pointer;color:#16645a}small{color:#456979}article{overflow:auto}</style><header id="top"><small>INTERNETBILLING   /   ВЕРСИЯ 2.0</small><h1>Как отделили расчёты от Qt</h1><p>Одна бизнес-логика C++20. Два клиента используют одинаковую схему SQLite. Qt связывается с библиотекой статически, а Windows Forms вызывает экспортируемые функции через P/Invoke. Каждый процесс создаёт собственное соединение.</p><nav><a href="#changes">До и после</a><a href="#steps">Этапы</a><a href="#metrics">Метрики</a><a href="#test">Проверки</a><a href="#uml">14 UML-диаграмм</a></nav></header><article id="changes"><h2>Что изменилось в коде</h2><p>Фрагменты взяты из исходников v1.0.0 и окончательной локальной копии. Номера слева соответствуют файлам этих версий. Структурные изменения отделены от удаления деморежима и добавления второго клиента.</p><details open><summary>1. Типы данных</summary><p>Сохранили назначение полей и текстовые номера. Дата стала календарным типом C++20. На границе Qt преобразования выполняет qt_converters.h. Проверки leading_zeroes и iso_leap.</p>До · <b>domain/domain.h</b><pre> 16   struct Subscriber {
+ 17       QString account;
+ 18       QString fullName;
+ 19       int tariffId;
+ 20       qint64 balanceKopecks = 0;
+ 21       QString phone, address;
+ 22       QDate registered = QDate::currentDate();
+ 23   };</pre>После · <b>core/domain.h</b><pre> 26   struct Subscriber
+ 27   {
+ 28       std::string account;
+ 29       std::string fullName;
+ 30       int tariffId{};
+ 31       std::int64_t balanceKopecks = 0;
+ 32       std::string phone, address;
+ 33       Date registered{};
+ 34   };
+ 35   </pre></details><details open><summary>2. Контракт хранилища</summary><p>Сервисы получают IStorage через конструктор. Реализация зависит от интерфейса ядра. Запросы скрыты от клиентов. Проверки ledger разбиты на отдельные сценарии.</p>До · <b>services/services.h</b><pre>  4   class PaymentService {
+  5   public:
+  6       explicit PaymentService(Storage &amp;storage) : store(storage) {}
+  7       void pay(const QString &amp;account, qint64 amount, const QString &amp;method);
+  8   private:
+  9       Storage &amp;store;
+ 10   };
+ 11   
+ 12   class BillingService {</pre>После · <b>core/services.h</b><pre>  4   class PaymentService
+  5   {
+  6     public:
+  7       explicit PaymentService(IStorage&amp; storage) : store(storage) {}
+  8       void pay(const std::string&amp; account, std::int64_t amount, const std::string&amp; method);
+  9   
+ 10     private:
+ 11       IStorage&amp; store;
+ 12   };
+ 13   
+ 14   class BillingService
+ 15   {</pre></details><details open><summary>3. Запросы без Qt SQL</summary><p>Запрос подготавливается один раз на время жизни Statement. Параметры передаются отдельно, деструктор освобождает sqlite3_stmt. Проверки cyrillic_quotes и duplicate_account.</p>До · <b>database/storage.cpp</b><pre> 10   QSqlQuery run(QSqlDatabase db, const QString &amp;sql, const QVariantList &amp;args = {})
+ 11   {
+ 12       QSqlQuery query(db);
+ 13       if (!query.prepare(sql))
+ 14           throw std::runtime_error(query.lastError().text().toStdString());
+ 15       for (const auto &amp;arg : args)
+ 16           query.addBindValue(arg);
+ 17       if (!query.exec()) {
+ 18           const auto error = query.lastError();
+ 19           if (error.text().contains(&quot;UNIQUE constraint failed&quot;))
+ 20               throw std::runtime_error(&quot;Такое название тарифа или номер счёта уже существует.&quot;);
+ 21           if (error.text().contains(&quot;FOREIGN KEY constraint failed&quot;))</pre>После · <b>sqlite/sqlite_storage.cpp</b><pre> 50   class Statement
+ 51   {
+ 52       sqlite3* db;
+ 53       sqlite3_stmt* stmt = nullptr;
+ 54       void check(int rc)
+ 55       {
+ 56           if (rc != SQLITE_OK)
+ 57               fail(db);
+ 58       }
+ 59       void bind(int i, const std::string&amp; s)
+ 60       {
+ 61           check(sqlite3_bind_text(stmt, i, s.c_str(), -1, SQLITE_TRANSIENT));
+ 62       }
+ 63       void bind(int i, std::int64_t n) { check(sqlite3_bind_int64(stmt, i, n)); }
+ 64   
+ 65     public:
+ 66       Statement(sqlite3* db, const char* sql) : db(db)
+ 67       {
+ 68           check(sqlite3_prepare_v2(db, sql, -1, &amp;stmt, nullptr));
+ 69       }
+ 70       Statement(const Statement&amp;) = delete;
+ 71       Statement&amp; operator=(const Statement&amp;) = delete;
+ 72       ~Statement() { sqlite3_finalize(stmt); }
+ 73       template &lt;class... Args&gt; Statement&amp; params(const Args&amp;... args)
+ 74       {
+ 75           int i = 0;
+ 76           (bind(++i, args), ...);
+ 77           return *this;</pre></details><details open><summary>4. Явная фиксация вместо atomic</summary><p>Раньше функция принимала действие. Теперь объект транзакции живёт до конца блока. Успех требует commit, иначе деструктор выполнит ROLLBACK. Это целостность данных, многопоточность не используется. См. rollback и batch_rollback.</p>До · <b>database/storage.cpp</b><pre> 72   void Storage::atomic(const std::function&lt;void()&gt; &amp;work)
+ 73   {
+ 74       run(db, &quot;BEGIN IMMEDIATE&quot;);
+ 75       try {
+ 76           work();
+ 77           run(db, &quot;COMMIT&quot;);
+ 78       } catch (...) {
+ 79           run(db, &quot;ROLLBACK&quot;);
+ 80           throw;
+ 81       }
+ 82   }
+ 83   </pre>После · <b>sqlite/sqlite_storage.cpp</b><pre> 29   class SQLiteTransaction final : public Transaction
+ 30   {
+ 31       sqlite3* db;
+ 32       bool committed = false;
+ 33   
+ 34     public:
+ 35       explicit SQLiteTransaction(sqlite3* db) : db(db) { run(db, &quot;BEGIN IMMEDIATE&quot;); }
+ 36       SQLiteTransaction(const SQLiteTransaction&amp;) = delete;
+ 37       SQLiteTransaction&amp; operator=(const SQLiteTransaction&amp;) = delete;
+ 38       void commit() override
+ 39       {
+ 40           run(db, &quot;COMMIT&quot;);
+ 41           committed = true;
+ 42       }
+ 43       ~SQLiteTransaction() override
+ 44       {
+ 45           if (!committed)
+ 46               sqlite3_exec(db, &quot;ROLLBACK&quot;, nullptr, nullptr, nullptr);
+ 47       }
+ 48   };
+ 49   
+ 50   class Statement
+ 51   {
+ 52       sqlite3* db;
+ 53       sqlite3_stmt* stmt = nullptr;
+ 54       void check(int rc)</pre></details><details open><summary>5. Объект транзакции в сервисе</summary><p>Списание включает post и recordUsage. Для группы beginTransaction вызывается перед циклом, поэтому отказ второго договора отменяет первый. Пропущенный месяц не считается ошибкой всей группы.</p>До · <b>services/services.cpp</b><pre> 46   void BillingService::charge(const UsageRecord &amp;record, const Tariff &amp;expected)
+ 47   {
+ 48       store.atomic([&amp;] { apply(record, expected, false); });
+ 49   }
+ 50   
+ 51   int BillingService::chargeMonthly(QDate month)
+ 52   {
+ 53       int count = 0;
+ 54       store.atomic([&amp;] {
+ 55           QHash&lt;int, Tariff&gt; plans;</pre>После · <b>core/services.cpp</b><pre> 47   void BillingService::charge(const UsageRecord&amp; r, const Tariff&amp; expected)
+ 48   {
+ 49       auto transaction = store.beginTransaction();
+ 50       apply(r, expected, false);
+ 51       transaction-&gt;commit();
+ 52   }
+ 53   
+ 54   int BillingService::chargeMonthly(Date month)
+ 55   {
+ 56       iso(month);
+ 57       auto transaction = store.beginTransaction();
+ 58       std::unordered_map&lt;int, Tariff&gt; plans;
+ 59       for (const auto&amp; t : store.tariffs())
+ 60           plans.emplace(t.id, t);
+ 61       int count = 0;</pre></details><details open><summary>6. Фасад и наблюдатель</summary><p>Сигнал QObject заменён на список std::function. Подписку можно снять по токену. Ошибка подписчика после фиксации не отменяет оплаченную операцию. См. observer_unsubscribe и observer_exception.</p>До · <b>services/facade.cpp</b><pre> 21   void BillingFacade::pay(const QString &amp;account, qint64 amount, const QString &amp;method)
+ 22   {
+ 23       payments.pay(account, amount, method);
+ 24       emit dataChanged();
+ 25   }
+ 26   </pre>После · <b>core/facade.cpp</b><pre> 21   void BillingFacade::pay(const std::string&amp; account, std::int64_t amount, const std::string&amp; method)
+ 22   {
+ 23       payments.pay(account, amount, method);
+ 24       notify();
+ 25   }
+ 26   </pre></details><details open><summary>7. Интервалы отчёта</summary><p>Даты превращаются в sys_days. Верхняя граница включена, остаётся максимум 14 групп. Долг считается по карточкам, обороты по времени создания. Проверки fifteen_days и report_created_not_period.</p>До · <b>reports/report.cpp</b><pre> 34   Report Report::build(const QList&lt;Subscriber&gt; &amp;people, const QList&lt;Operation&gt; &amp;operations,
+ 35                        QDate from, QDate to)
+ 36   {
+ 37       if (!from.isValid() || !to.isValid() || from &gt; to)
+ 38           throw std::invalid_argument(&quot;Начало периода должно быть не позднее окончания.&quot;);
+ 39       Report report;
+ 40       const qint64 days = from.daysTo(to) + 1;
+ 41       const qint64 span = (days + 13) / 14;
+ 42       for (qint64 offset=0; offset&lt;days; offset+=span)
+ 43           report.buckets.append(Bucket{from.addDays(offset), qMin(to, from.addDays(offset+span-1))});
+ 44       QHash&lt;QString, qsizetype&gt; index;</pre>После · <b>core/report.cpp</b><pre> 39   Report Report::build(const std::vector&lt;Subscriber&gt;&amp; people, const std::vector&lt;Operation&gt;&amp; operations,
+ 40                        Date from, Date to)
+ 41   {
+ 42       using namespace std::chrono;
+ 43       if (!from.ok() || !to.ok() || from &gt; to)
+ 44           throw std::invalid_argument(&quot;Проверьте даты отчёта.&quot;);
+ 45       Report result;
+ 46       const auto count = (sys_days(to) - sys_days(from)).count() + 1;
+ 47       const auto step = (count + 13) / 14;
+ 48       for (auto offset = 0; offset &lt; count; offset += step)
+ 49           result.buckets.push_back({Date(sys_days(from) + days(offset)),
+ 50                                     Date(std::min(sys_days(to), sys_days(from) + days(offset + step - 1)))});
+ 51       std::unordered_map&lt;std::string, size_t&gt; index;
+ 52       for (const auto&amp; s : people)</pre></details><details open><summary>8. Граница графического интерфейса</summary><p>В старой версии main создавал QSqlDatabase и обрабатывал демонстрацию. Теперь GUI создаёт SQLiteStorage. Пять .ui сохранены, кнопка генерации примеров удалена. Второй клиент использует собственную точку входа.</p>До · <b>main.cpp</b><pre> 21       const bool demo = app.arguments().contains(&quot;--demo&quot;);
+ 22       try {
+ 23           const QDir dir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));
+ 24           if (!demo &amp;&amp; !dir.mkpath(&quot;.&quot;))
+ 25               throw std::runtime_error(&quot;Не удалось создать каталог данных.&quot;);
+ 26           auto db = QSqlDatabase::addDatabase(&quot;QSQLITE&quot;);
+ 27           db.setDatabaseName(demo ? QString(&quot;:memory:&quot;) : dir.filePath(&quot;billing.sqlite&quot;));
+ 28           if (!db.open())
+ 29               throw std::runtime_error(db.lastError().text().toStdString());
+ 30           Storage storage(db);
+ 31           storage.initialize();
+ 32           if (demo)
+ 33               loadDemo(db);
+ 34           MainWindow window(storage);</pre>После · <b>gui/qt/main.cpp</b><pre> 20           const auto root = qEnvironmentVariable(
+ 21               &quot;INTERNETBILLING_DATA&quot;, QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));
+ 22           QDir dir(root);
+ 23           if (!dir.mkpath(&quot;.&quot;))
+ 24               throw std::runtime_error(&quot;Не удалось создать каталог данных.&quot;);
+ 25           SQLiteStorage storage(dir.filePath(&quot;billing.sqlite&quot;).toStdString());
+ 26           app.setProperty(&quot;databasePath&quot;, dir.filePath(&quot;billing.sqlite&quot;));
+ 27           MainWindow window(storage);
+ 28           window.show();
+ 29           return app.exec();
+ 30       }
+ 31       catch (const std::exception&amp; e)</pre></details></article><article id="steps"><h2>Этапы рефакторинга</h2><p>Этап 00 соответствует v1.0.0. Этапы 01–07 представлены последовательными коммитами между v1.0.0 и v2.0.0. Для просмотра выполните git log --reverse --oneline v1.0.0..v2.0.0.</p><table><tr><td>00</td><td>Исходная v1.0.0 без служебного каталога автоматизации.</td></tr><tr><td>01</td><td>Стандартные типы, стратегии и состояния. 22 проверки.</td></tr><tr><td>02</td><td>Интерфейсы, сервисы, фасад и отчётность. 48 проверок.</td></tr><tr><td>03</td><td>SQLite, миграция и RAII. 102 проверки.</td></tr><tr><td>04</td><td>Адаптация Qt Widgets и удаление деморежима.</td></tr><tr><td>05</td><td>DLL, C ABI и сквозной тест общей базы. 103 проверки.</td></tr><tr><td>06</td><td>Клиент WinForms и дополнительные проверки.</td></tr><tr><td>07</td><td>Итоговые исходники, UML и материалы защиты. 104 проверки.</td></tr></table></article><article id="metrics"><h2>Связи пакетов</h2><p>Ca — количество пакетов-потребителей, Ce — число прямых зависимостей. I = Ce / (Ca + Ce). A = Na / N, где Na — абстрактные классы и контракты, N — все определения классов и структур. D = |A + I − 1|. Значения округлены после вычисления.</p><h3>До</h3><table><tr><th>Пакет</th><th>Зависит от</th><th>Ca</th><th>Ce</th><th>Na/N</th><th>I</th><th>A</th><th>D</th></tr><tr><td>database</td><td>domain, services</td><td>1</td><td>2</td><td>0/1</td><td>0.667</td><td>0.000</td><td>0.333</td></tr><tr><td>domain</td><td>—</td><td>3</td><td>0</td><td>0/4</td><td>0.000</td><td>0.000</td><td>1.000</td></tr><tr><td>pricing</td><td>domain</td><td>3</td><td>1</td><td>2/6</td><td>0.250</td><td>0.333</td><td>0.417</td></tr><tr><td>reports</td><td>domain, pricing, states</td><td>1</td><td>3</td><td>0/3</td><td>0.750</td><td>0.000</td><td>0.250</td></tr><tr><td>services</td><td>database, pricing, states</td><td>2</td><td>3</td><td>0/3</td><td>0.600</td><td>0.000</td><td>0.400</td></tr><tr><td>states</td><td>—</td><td>3</td><td>0</td><td>1/3</td><td>0.000</td><td>0.333</td><td>0.667</td></tr><tr><td>ui</td><td>pricing, reports, services, states</td><td>0</td><td>4</td><td>0/3</td><td>1.000</td><td>0.000</td><td>0.000</td></tr></table><h3>После</h3><table><tr><th>Пакет</th><th>Зависит от</th><th>Ca</th><th>Ce</th><th>Na/N</th><th>I</th><th>A</th><th>D</th></tr><tr><td>core</td><td>—</td><td>3</td><td>0</td><td>5/21</td><td>0.000</td><td>0.238</td><td>0.762</td></tr><tr><td>gui/qt</td><td>core, sqlite</td><td>0</td><td>2</td><td>0/3</td><td>1.000</td><td>0.000</td><td>0.000</td></tr><tr><td>gui/winforms</td><td>interop</td><td>0</td><td>1</td><td>0/7</td><td>1.000</td><td>0.000</td><td>0.000</td></tr><tr><td>interop</td><td>core, sqlite</td><td>1</td><td>2</td><td>0/1</td><td>0.667</td><td>0.000</td><td>0.333</td></tr><tr><td>sqlite</td><td>core</td><td>2</td><td>1</td><td>0/3</td><td>0.333</td><td>0.000</td><td>0.667</td></tr></table><p>Считались прямые включения между каталогами продукта, включая точки входа внутри папок GUI. Межъязыковой вызов WinForms → interop учтён как одна зависимость. Внешние библиотеки, тесты, enum, предварительные объявления и сгенерированные типы исключены. Частичные классы C# и шаблон Calculator учитываются один раз.</p><p>Изменились границы пакетов, поэтому сравнивать среднее D как оценку качества нельзя. Проверяемый итог — нет цикла database ↔ services, и из core нет ссылок на реализацию SQLite или GUI. Тестовые программы и DLL не импортируют Qt.</p></article><article id="test"><h2>Проверки и ограничения</h2><p>103 отдельных сценария в tests/tests.cpp плюс shared_database в tests/bridge.cpp. Модульные проверки формул отделены по смыслу от интеграционных проверок SQLite. Тесты C++ не имитируют нажатия кнопок.</p><p>При ручном показе создай почасовой план 12,50 ₽ и договор 0015. Зачисли 100 ₽ через Qt. Закрой окно, запусти WinForms и спиши 2,75 часа. Ожидается 65,62 ₽. Повтор того же месяца должен быть отклонён. Вернись в Qt и проверь две строки истории. Не повторяй сценарий на уже рассчитанном счёте.</p></article><article id="uml"><h2>Диаграммы</h2><p>Нажми на схему для увеличения. SVG открывается в браузере локально. Рядом лежат редактируемые исходники PlantUML.</p></article><article><a href="uml/01-before.svg"><img src="uml/01-before.svg" alt="01   /   v1.0.0. До отделения Qt"></a><a href="uml/01-before.puml">Исходник 01-before</a> · <a href="#top">Наверх</a></article><article><a href="uml/02-coupling.svg"><img src="uml/02-coupling.svg" alt="02   /   Исходные зависимости от библиотек Qt"></a><a href="uml/02-coupling.puml">Исходник 02-coupling</a> · <a href="#top">Наверх</a></article><article><a href="uml/03-domain.svg"><img src="uml/03-domain.svg" alt="03   /   Отделение значений от интерфейса"></a><a href="uml/03-domain.puml">Исходник 03-domain</a> · <a href="#top">Наверх</a></article><article><a href="uml/04-storage.svg"><img src="uml/04-storage.svg" alt="04   /   Инверсия зависимости сервисов"></a><a href="uml/04-storage.puml">Исходник 04-storage</a> · <a href="#top">Наверх</a></article><article><a href="uml/05-sqlite.svg"><img src="uml/05-sqlite.svg" alt="05   /   Адаптер SQLite и сроки жизни ресурсов"></a><a href="uml/05-sqlite.puml">Исходник 05-sqlite</a> · <a href="#top">Наверх</a></article><article><a href="uml/06-observer.svg"><img src="uml/06-observer.svg" alt="06   /   Уведомления после успешной записи"></a><a href="uml/06-observer.puml">Исходник 06-observer</a> · <a href="#top">Наверх</a></article><article><a href="uml/07-transaction.svg"><img src="uml/07-transaction.svg" alt="07   /   Транзакция через RAII"></a><a href="uml/07-transaction.puml">Исходник 07-transaction</a> · <a href="#top">Наверх</a></article><article><a href="uml/08-qt.svg"><img src="uml/08-qt.svg" alt="08   /   Qt как клиент C++"></a><a href="uml/08-qt.puml">Исходник 08-qt</a> · <a href="#top">Наверх</a></article><article><a href="uml/09-winforms.svg"><img src="uml/09-winforms.svg" alt="09   /   WinForms и двоичная граница"></a><a href="uml/09-winforms.puml">Исходник 09-winforms</a> · <a href="#top">Наверх</a></article><article><a href="uml/10-after.svg"><img src="uml/10-after.svg" alt="10   /   Итоговая модель классов. Обзор"></a><a href="uml/10-after.puml">Исходник 10-after</a> · <a href="#top">Наверх</a></article><article><a href="uml/11-packages.svg"><img src="uml/11-packages.svg" alt="11   /   Границы компонентов после рефакторинга"></a><a href="uml/11-packages.puml">Исходник 11-packages</a> · <a href="#top">Наверх</a></article><article><a href="uml/12-payment.svg"><img src="uml/12-payment.svg" alt="12   /   Платёж"></a><a href="uml/12-payment.puml">Исходник 12-payment</a> · <a href="#top">Наверх</a></article><article><a href="uml/13-charge.svg"><img src="uml/13-charge.svg" alt="13   /   Начисление"></a><a href="uml/13-charge.puml">Исходник 13-charge</a> · <a href="#top">Наверх</a></article><article><a href="uml/14-patterns.svg"><img src="uml/14-patterns.svg" alt="14   /   Полиморфизм при начислении"></a><a href="uml/14-patterns.puml">Исходник 14-patterns</a> · <a href="#top">Наверх</a></article></html>

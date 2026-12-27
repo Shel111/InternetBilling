@@ -1,0 +1,58 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam ClassBackgroundColor #F0F6F8
+skinparam ClassBorderColor #19556B
+skinparam ArrowColor #126B68
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+title 01   /   v1.0.0. До отделения Qt
+class MainWindow {
+ - BillingFacade facade
+ - refresh()
+}
+class BillingFacade {
+ - Storage& storage
+ + pay()
+ + dataChanged()
+}
+class PaymentService
+class BillingService
+class Storage {
+ - QSqlDatabase db
+ - atomic(work)
+ - post()
+}
+class PricingStrategy
+class TariffCalculator
+class ServiceState
+class Subscriber {
+ + QString account
+ + QDate registered
+}
+class Tariff
+class UsageRecord
+class Operation
+class Report
+class RevenueChart
+QMainWindow <|-- MainWindow
+QObject <|-- BillingFacade
+MainWindow *-- BillingFacade
+MainWindow ..> Report
+MainWindow ..> RevenueChart
+BillingFacade *-- PaymentService
+BillingFacade *-- BillingService
+BillingFacade --> Storage
+PaymentService --> Storage
+BillingService --> Storage
+BillingService ..> TariffCalculator
+TariffCalculator ..> PricingStrategy
+BillingService ..> ServiceState
+BillingService ..> UsageRecord
+Storage --> QSqlDatabase
+Storage ..> Subscriber
+Storage ..> Tariff
+Storage ..> Operation
+@enduml

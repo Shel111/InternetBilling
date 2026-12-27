@@ -1,0 +1,36 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam ClassBackgroundColor #F0F6F8
+skinparam ClassBorderColor #19556B
+skinparam ArrowColor #126B68
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+title 09   /   WinForms и двоичная граница
+package "C# / .NET 9" {
+ Form <|-- MainForm
+ MainForm --> Billing
+ SafeHandleZeroOrMinusOneIsInvalid <|-- Billing
+ MainForm ..> PlanForm
+ MainForm ..> PersonForm
+ MainForm ..> PaymentForm
+ MainForm ..> ChargeForm
+}
+package "BillingNative.dll / C++" {
+ class "C API" as Api {
+ + billing_open()
+ + billing_rows()
+ + billing_pay()
+ + billing_charge()
+ + billing_close()
+ }
+ Billing ..> Api : P/Invoke, UTF-8
+ Api ..> BillingHandle
+ BillingHandle *-- BillingFacade
+ BillingHandle *-- SQLiteStorage
+ BillingFacade --> IStorage
+ IStorage <|.. SQLiteStorage
+}
+@enduml

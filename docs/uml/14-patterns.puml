@@ -1,0 +1,39 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam ClassBackgroundColor #F0F6F8
+skinparam ClassBorderColor #19556B
+skinparam ArrowColor #126B68
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+title 14   /   Полиморфизм при начислении
+abstract class TariffCalculator {
+ + {static} forKind(Kind)
+ + {abstract} createStrategy()
+ + calculate(rate, entered)
+}
+class "Calculator<Strategy>" as Creator {
+ + createStrategy()
+}
+abstract class PricingStrategy {
+ + {abstract} unit()
+ + {abstract} quantity(entered)
+ + amount(rate, entered)
+}
+abstract class ServiceState {
+ + {static} forBalance(balance)
+ + {abstract} allowsCharge()
+ + {abstract} title()
+}
+TariffCalculator <|-- Creator
+Creator ..> PricingStrategy : make_unique
+PricingStrategy <|-- MonthlyPricing
+PricingStrategy <|-- HourlyPricing
+PricingStrategy <|-- TrafficPricing
+ServiceState <|-- Active
+ServiceState <|-- Suspended
+BillingService ..> TariffCalculator
+BillingService ..> ServiceState
+@enduml

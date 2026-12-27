@@ -1,0 +1,38 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam ClassBackgroundColor #F0F6F8
+skinparam ClassBorderColor #19556B
+skinparam ArrowColor #126B68
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+title 06   /   Уведомления после успешной записи
+package "До" {
+ class "BillingFacade" as Old {
+ + dataChanged()
+ }
+ QObject <|-- Old
+ Old ..> "MainWindow v1" : emit / connect
+}
+package "После" {
+ class BillingFacade {
+ - observers
+ + subscribe(callback) : Token
+ + unsubscribe(Token)
+ - notify()
+ }
+ class MainWindow {
+ - refresh()
+ }
+ class "std::function<void()>" as Callback
+ MainWindow *-- BillingFacade
+ BillingFacade "1" *-- "0..*" Callback
+ Callback ..> MainWindow : вызывает refresh()
+}
+note bottom of Callback
+  Подписки принадлежат конкретному фасаду.
+  Уведомления не передаются между процессами.
+end note
+@enduml

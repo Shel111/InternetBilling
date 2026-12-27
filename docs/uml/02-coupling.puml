@@ -1,0 +1,25 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam ClassBackgroundColor #F0F6F8
+skinparam ClassBorderColor #19556B
+skinparam ArrowColor #126B68
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+title 02   /   Исходные зависимости от библиотек Qt
+[ui] --> [Qt Widgets]
+[ui] --> [services]
+[services] --> [Qt Core]
+[services] --> [database]
+[database] --> [services] : demo.cpp
+[database] --> [Qt SQL]
+[database] --> [domain]
+[domain] --> [Qt Core]
+[reports] --> [Qt Core]
+[states] --> [Qt Core]
+[pricing] --> [Qt Core]
+[tests] --> [Qt Test]
+[tests] --> [Qt Widgets]
+@enduml

@@ -1,0 +1,36 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam ClassBackgroundColor #F0F6F8
+skinparam ClassBorderColor #19556B
+skinparam ArrowColor #126B68
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+title 04   /   Инверсия зависимости сервисов
+package "До" {
+ class "BillingService" as Old
+ class "Storage" as Store
+ Old --> Store : Storage&
+ Store --> QSqlDatabase
+}
+package "После" {
+ interface IStorage {
+ + tariffs()
+ + subscribers()
+ + history()
+ - beginTransaction()
+ - checkedBalance()
+ - billed()
+ - post()
+ - recordUsage()
+ }
+ class BillingService
+ class PaymentService
+ class SQLiteStorage
+ BillingService --> IStorage : IStorage&
+ PaymentService --> IStorage
+ IStorage <|.. SQLiteStorage
+}
+@enduml

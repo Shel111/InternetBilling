@@ -1,0 +1,56 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam ClassBackgroundColor #F0F6F8
+skinparam ClassBorderColor #19556B
+skinparam ArrowColor #126B68
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+title 03   /   Отделение значений от интерфейса
+class "Subscriber / до" as Old {
+ + QString account
+ + QString fullName
+ + qint64 balanceKopecks
+ + QDate registered
+}
+class Subscriber {
+ + string account
+ + string fullName
+ + int tariffId
+ + int64_t balanceKopecks
+ + string phone
+ + string address
+ + year_month_day registered
+}
+class Tariff {
+ + int id
+ + string name
+ + int speedMbps
+ + int64_t rateKopecks
+ + Kind kind
+ + bool archived
+}
+class Operation {
+ + string account
+ + string created
+ + string period
+ + string detail
+ + int64_t amount
+ + int64_t balanceAfter
+}
+class UsageRecord {
+ + string account
+ + Date month
+ + int hundredths
+}
+Old ..> Subscriber : замена типов
+Tariff "1" -- "0..*" Subscriber : tariffId
+Subscriber "1" -- "0..*" Operation : account
+UsageRecord ..> Subscriber : account
+note right of UsageRecord
+  Вход команды, не строка SQLite.
+  Date = std::chrono::year_month_day
+end note
+@enduml

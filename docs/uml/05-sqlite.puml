@@ -1,0 +1,38 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam ClassBackgroundColor #F0F6F8
+skinparam ClassBorderColor #19556B
+skinparam ArrowColor #126B68
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+title 05   /   Адаптер SQLite и сроки жизни ресурсов
+interface IStorage
+class SQLiteStorage {
+ - sqlite3* db
+ - initialize()
+ - validate()
+ - post()
+ + addTariff()
+ + updateSubscriber()
+ + history()
+}
+class Statement {
+ - sqlite3_stmt* stmt
+ + params()
+ + next()
+ + number()
+ + text()
+ + ~Statement()
+}
+class SQLiteTransaction
+IStorage <|.. SQLiteStorage
+SQLiteStorage "1" *-- "1" sqlite3 : соединение
+SQLiteStorage ..> Statement : создаёт в методах
+Statement *-- sqlite3_stmt : finalize
+SQLiteStorage ..> SQLiteTransaction
+SQLiteTransaction --> sqlite3
+Statement --> sqlite3
+@enduml

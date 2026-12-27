@@ -1,0 +1,34 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam ClassBackgroundColor #F0F6F8
+skinparam ClassBorderColor #19556B
+skinparam ArrowColor #126B68
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+title 12   /   Платёж
+actor "Оператор" as User
+participant MainWindow as UI
+participant BillingFacade as F
+participant PaymentService as S
+participant SQLiteStorage as DB
+participant SQLiteTransaction as T
+User -> UI : подтвердить
+UI -> F : pay()
+F -> S : pay()
+S -> DB : beginTransaction()
+DB -> T : BEGIN IMMEDIATE
+S -> DB : post(+amount, NULL)
+alt успешная запись
+ S -> T : commit()
+ S --> F : возврат
+ F -> UI : notify / refresh
+else ошибка записи
+ S -> T : выход из области видимости
+ T -> T : ROLLBACK
+ S --> F : исключение
+ F --> UI : сообщение об ошибке
+end
+@enduml

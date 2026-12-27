@@ -1,0 +1,42 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam ClassBackgroundColor #F0F6F8
+skinparam ClassBorderColor #19556B
+skinparam ArrowColor #126B68
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+title 07   /   Транзакция через RAII
+class "Storage v1" as Old {
+ - atomic(work)
+}
+interface Transaction {
+ + commit()
+ + ~Transaction()
+}
+class SQLiteTransaction {
+ - sqlite3* db
+ - bool committed
+ + commit()
+ + ~SQLiteTransaction()
+}
+class BillingService {
+ + charge()
+ + chargeMonthly()
+ - apply()
+}
+class PaymentService
+Old ..> Transaction : замена механизма
+Transaction <|.. SQLiteTransaction
+IStorage ..> Transaction : возвращает unique_ptr
+SQLiteStorage ..> SQLiteTransaction : создаёт
+BillingService ..> Transaction
+PaymentService ..> Transaction
+note right of SQLiteTransaction
+  Конструктор — BEGIN IMMEDIATE
+  commit — COMMIT
+  Деструктор без фиксации — ROLLBACK
+end note
+@enduml

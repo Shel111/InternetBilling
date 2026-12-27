@@ -9,6 +9,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(BUILD_QT_GUI "Build the Qt Widgets client" OFF)
 if(MSVC)
     add_compile_options(/utf-8)
+    # В русской локали CMake 3.30 иногда декодирует UTF-8 /showIncludes как OEM 866.
+    # Уточняем префикс только при обнаружении этой ошибки у Ninja.
+    if(CMAKE_GENERATOR MATCHES "Ninja" AND CMAKE_CL_SHOWINCLUDES_PREFIX MATCHES "^╨Я")
+        set(CMAKE_CL_SHOWINCLUDES_PREFIX "Примечание: включение файла:  ")
+    endif()
 endif()
 include(CTest)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS tests/tests.cpp)

@@ -1,0 +1,72 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam ClassBackgroundColor #F0F6F8
+skinparam ClassBorderColor #19556B
+skinparam ArrowColor #126B68
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+title 10   /   Итоговая модель классов. Обзор
+class BillingFacade {
+ - IStorage& storage
+ + saveTariff()
+ + saveSubscriber()
+ + pay()
+ + charge()
+ + chargeMonthly()
+ + subscribe()
+ - notify()
+}
+class PaymentService {
+ - IStorage& store
+ + pay()
+}
+class BillingService {
+ - IStorage& store
+ + calculate()
+ + charge()
+ + chargeMonthly()
+ - apply()
+}
+interface IStorage
+interface Transaction
+abstract class TariffCalculator
+abstract class PricingStrategy
+abstract class ServiceState
+MainWindow *-- BillingFacade
+MainForm --> Billing
+Billing ..> BillingHandle : C API
+BillingHandle *-- BillingFacade
+BillingHandle *-- SQLiteStorage
+BillingFacade *-- PaymentService
+BillingFacade *-- BillingService
+BillingFacade --> IStorage
+PaymentService --> IStorage
+BillingService --> IStorage
+IStorage <|.. SQLiteStorage
+IStorage ..> Transaction
+Transaction <|.. SQLiteTransaction
+SQLiteStorage ..> Statement
+BillingService ..> UsageRecord
+BillingService ..> TariffCalculator
+BillingService ..> ServiceState
+ServiceState <|-- Active
+ServiceState <|-- Suspended
+TariffCalculator <|-- "Calculator<Strategy>"
+TariffCalculator ..> PricingStrategy
+PricingStrategy <|-- MonthlyPricing
+PricingStrategy <|-- HourlyPricing
+PricingStrategy <|-- TrafficPricing
+MainWindow ..> Report
+BillingHandle ..> Report : через C API
+Report *-- AccountSummary
+Report *-- Bucket
+RevenueChart ..> Bucket
+Report ..> ServiceState
+Report ..> Subscriber
+Report ..> Operation
+Tariff "1" -- "0..*" Subscriber
+Subscriber "1" -- "0..*" Operation
+@enduml

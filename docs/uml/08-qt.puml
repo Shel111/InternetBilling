@@ -1,0 +1,24 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam ClassBackgroundColor #F0F6F8
+skinparam ClassBorderColor #19556B
+skinparam ArrowColor #126B68
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+title 08   /   Qt как клиент C++
+QMainWindow <|-- MainWindow
+MainWindow *-- BillingFacade
+MainWindow *-- Report
+MainWindow ..> RevenueChart : setSeries
+QWidget <|-- RevenueChart
+RevenueChart ..> Bucket
+MainWindow ..> "qt_converters.h" : строки, даты
+MainWindow ..> BillingService : preview
+BillingFacade --> IStorage
+SQLiteStorage ..|> IStorage
+"main.cpp" ..> SQLiteStorage : владеет
+"main.cpp" ..> MainWindow : передаёт IStorage&
+@enduml
